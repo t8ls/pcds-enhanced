@@ -1,0 +1,24 @@
+# Everything a server keeps (world, settings, backups, the game tables, downloads).
+/run/
+# Build output.
+/server/target/
+# Game tables are extracted from each user's own copy of the game, never committed.
+/server/data/
+# Release packaging.
+/dist/
+__pycache__/
+# Coverage reports and other rebuildable output.
+/out/
+# The plugin API crate and the example plugins build into their own folders when built by hand.
+/plugin-api/target/
+/examples/plugins/*/target/
+/tools/plugin-engine-bench/*/target/
+/tools/plugin-engine-bench/engine-bench/guest/guest.wasm
+/tools/plugin-engine-bench/engine-bench/guest/libnative.so
+/server/fuzz/artifacts/
+/server/fuzz/target/
+/server/fuzz/coverage/
+# The Wine-era extractor was removed; a local copy must never be committed.
+/extractor/
+# Scratch space.
+/scratch/

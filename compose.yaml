@@ -1,0 +1,39 @@
+# docker compose up -d        then: docker compose logs -f
+#
+# ./data holds everything the server keeps: worlds/ (copy a save there to add a world),
+# server.env, rules.json, access.json, the game tables and backups. Manage it with
+# `docker compose exec pcds pcds worlds | world use NAME | players | rules | gui`.
+#
+# Updates (docs/docker.md): `docker compose exec pcds pcds upgrade` installs the latest release into
+# ./data/bin and hands the running world over to it, players stay connected; the rule
+# update.auto does that by itself (`docker compose exec pcds pcds rules set update.auto=true`). `docker compose pull && docker compose up -d` recreates the
+# container (every player disconnects): the image's release runs unless ./data/bin holds a
+# newer one (the container's log and `pcds status` say which runs).
+services:
+  pcds:
+    image: ghcr.io/perara/planet-crafter-dedicated-server:latest
+    restart: unless-stopped
+    # command: ["--planet", "Selenea"]   # the options of the first world, when there is none yet
+    ports:
+      - "7777:7777/udp"        # direct IP: players join HOST:7777
+      - "127.0.0.1:7782:7782"  # the admin page, on this machine only
+    volumes:
+      - ./data:/data
+      # Your copy of the game (only read, to extract its tables once per game version).
+      - ${GAME_DIR:-~/.local/share/Steam/steamapps/common/The Planet Crafter}:/game:ro
+    environment:
+      PUID: "1000"   # the owner of ./data on the host (id -u)
+      PGID: "1000"
+    stop_grace_period: 90s
+    # Docker's default log driver never rotates; this keeps at most 50 MB (docs/monitoring.md).
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+    # The server writes only /data (and /game is read-only), so the rest is locked down
+    # (docs/hardening.md; docker/test.sh runs the image with these):
+    read_only: true
+    tmpfs: ["/tmp"]                       # Steam's crash dump folder; empty at every start
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER, KILL]   # the entrypoint gives /data to PUID:PGID, then runs without them; KILL lets tini pass `docker stop` on to the server
+    pids_limit: 1024

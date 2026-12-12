@@ -1,0 +1,234 @@
+[
+ {
+  "class": "b",
+  "why": "new players spawn where the host stands (EXPECTED: the reference has a host player)",
+  "line": "PlayerMainController.InitPlayerClientRpc"
+ },
+ {
+  "class": "b",
+  "kind": "settled",
+  "why": "resting positions in the save: the host simulates the physics of what it owns, ours keeps the spot it was put at (EXPECTED: the reference has a host player)"
+ },
+ {
+  "class": "b",
+  "why": "items the server drops and buildable items: the host owns them and simulates their physics, here the nearest player (EXPECTED: the reference has a host player)",
+  "line": "GroupNetworkContainer.StartAndStopPhysicsAfterDelayClientRpc|\"msg\": \"create\".*\"owner\": (0|\"me\")",
+  "paired": true
+ },
+ {
+  "class": "d",
+  "script": "^sweep_(feed|build_[123])$",
+  "tag": "\\|(into|input) \\w*VegetableGrower|\\|input \\w+Seed",
+  "paired": true,
+  "ignore": [
+   "rotation"
+  ],
+  "line": "\"msg\": \"create\", \"object\": \"new:GroupNetworkContainer#\\d+\"",
+  "why": "a crop of a vegetable grower: its place on the grower's spot is the same, its turn about the soil's normal is a random angle (GetRandomPosition: NextFloat; EXPECTED: randomness)"
+ },
+ {
+  "class": "b",
+  "line": "^~ \\S+ GroupNetworkContainer\\.(_scale|_transformSync)",
+  "why": "items the server drops and buildable items: the host owns them and simulates their physics, here the nearest player (EXPECTED: the reference has a host player)"
+ },
+ {
+  "class": "d",
+  "why": "a new GeneticTrait item gets a random lootable trait (GeneticTraitHandler.GetRandomGeneticTraitWithRarity: Random.Range); the only lootable colour trait, PatternColor10, is the one brown, every other trait leaves the colour unset",
+  "line": "^~ new:GroupNetworkContainer#\\d+ ColorProxy\\._color: ref \\[(0\\.557, 0\\.278, 0\\.157, 1\\.0|0\\.0, 0\\.0, 0\\.0, 0\\.0)\\] ours \\[(0\\.557, 0\\.278, 0\\.157, 1\\.0|0\\.0, 0\\.0, 0\\.0, 0\\.0)\\]"
+ },
+ {
+  "class": "b",
+  "why": "what the owner of a vehicle or lamp writes: its default colour, VehicleShareData, its rigidbody state by distance to the host (EXPECTED)",
+  "line": "ColorProxy\\._color: ref \\[[^]]*\\] ours \\[0\\.0, 0\\.0, 0\\.0, 0\\.0\\]|VehicleShareData\\.|UpdateNetworkRigidBodyState\\.Set(RigidBody|VehicleController)EnabledClientRpc|^worldObjects\\[\\d+\\] field order: ref \\[.*'planet', 'color'\\] ours \\[.*'planet'\\]$"
+ },
+ {
+  "class": "b",
+  "why": "network visibility by distance: the reference hides animals, drones and players from the probe it sees at 0,0,0, so it never hears of them (EXPECTED)",
+  "line": "\"msg\": \"(create|destroy)\", \"object\": \"new:(60be7ec3|553c3117|460320a1|d39118a5|1e125d4f|ee998591|086edd87|884a38e6|81939b5b|3641b32a|Player)#|\"object\": \"new:(60be7ec3|553c3117|460320a1|d39118a5|1e125d4f|ee998591|086edd87|884a38e6|81939b5b|3641b32a)#\\d+\"|^~ new:(60be7ec3|553c3117|460320a1|d39118a5|1e125d4f|ee998591|086edd87|884a38e6|81939b5b|3641b32a)#\\d+ growth"
+ },
+ {
+  "class": "b",
+  "why": "a space event's reference client is the player nearest the launch, the host there: the host's asteroids drop their resources, here the probe's client would (EXPECTED)",
+  "script": "craft_world",
+  "line": "new:GroupNetworkContainer#"
+ },
+ {
+  "class": "b",
+  "why": "time: the reference ran before the probe joined, so growth, gauges, units, meteo timers and the day and night cycle (full day for the game clock's first 16 minutes, then a ping-pong) stand further, and so does an animal's hunger in its DNA sequence (it falls by _hungerDecreasePerSecond a second) (EXPECTED: Time)",
+  "line": "^planets\\[0\\].*unit\\w+Level|\\.grwth: ref \\d+ ours \\d+$|playerGauge|^~ scene:EnvironmentDayNightCycle EnvironmentDayNightCycle\\._dayNightLerpValue|^worldObjects\\[\\d+\\] \\(DNASequence\\)\\.hunger: ref"
+ },
+ {
+  "class": "b",
+  "why": "the save: the probe player at 0,0,0 on the reference, the host flag, modded, pcdsCurrentPlanet (EXPECTED: save layout)",
+  "line": "playerPosition: ref \"0,0,0\"|\\.host: ref (false|true) ours (true|false)|\\.modded: ref true ours false|^state\\[0\\] field order|^players: \\d+ records|^players order"
+ },
+ {
+  "class": "d",
+  "why": "MachineOutsideGrowerUpdateStartClientRpc's random state (EXPECTED: randomness in the game)",
+  "line": "MachineOutsideGrowerUpdateStartClientRpc"
+ },
+ {
+  "class": "d",
+  "why": "an animal from a DNA sequence without a species trait is a random one of the AnimalList (InventorySpawnContent.GetTraitFromSequence: Random.Range)",
+  "tag": "AnimalShelter1|fed DNASequence|DNASequence\\|into AnimalShelter1",
+  "line": "\"object\": \"new:[0-9a-f]{8}#"
+ },
+ {
+  "class": "d",
+  "why": "genetic traits: those of spawned animals and the random trait a petted animal gives (EXPECTED: randomness in the game)",
+  "line": "\\(GeneticTrait\\)\\.(trt(Ind|Val)|color)|^worldObjects\\[\\d+\\] field order: ref \\['id', 'gId', ('color'|'trtInd')"
+ },
+ {
+  "class": "d",
+  "why": "the produce a player picks at a harvestable grower: each crop grows on a random spot of the grower's ring (GetRandomPosition: NextFloat) and the probe takes the one nearest the machine, so each run picks another object, with another id, place and rank in its step; the crop that regrows lands on another random spot (EXPECTED: randomness) Only the order of the items may differ: an inventory that holds other groups or other counts on one side is not covered.",
+  "script": "^sweep_feed$",
+  "tag": "\\|harvest from |^player\\|final inventory$",
+  "line": "WorldObjectAssociatedProxy\\.GetWorldObjectId(Client|Server)Rpc|AddWorldObjectToInventoryServerRpc|\"msg\": \"(captured|create|destroy)\"|RetrieveInventoryClientRpc",
+  "same_items": true
+ },
+ {
+  "class": "d",
+  "why": "a disintegrator gives back its ingredients in a random order, and a random part of them when it gives back fewer than the recipe has (MachineDisintegrator.TryToDesintegrateAnObjectInInventory: Random.Range(0, list.Count) and RemoveAt, giveXIngredientsBack times; EXPECTED: randomness) Only the order of the items may differ: an inventory that holds other groups or other counts on one side is not covered.",
+  "tag": "^(DetoxificationMachine[123]|OreBreaker[123]|RecyclingMachine2)\\|(inventory|run)$",
+  "line": "InventoriesHandler\\.RetrieveInventoryClientRpc",
+  "same_items": true
+ },
+ {
+  "class": "b",
+  "why": "time: the start save is just below TerraformStage4-Water; Prime's lake rises over the build land a little earlier on the reference (it ran before the probe joined), and RequireEnergy sets what is under water to energy 0 (EXPECTED: Time)",
+  "tag": "world object details",
+  "line": "GetWorldObjectDetailsClientRpc\", \"object\": \"new:ButterflyDome1#1\"",
+  "script": "sweep_build_1"
+ },
+ {
+  "class": "e",
+  "why": "a second escape pod: its storage is the start save's scene object 103976415, kept inactive in the copy, so the game cannot deconstruct it; no client deconstructs a pod through GroupNetworkBase (EXPECTED: not comparable)",
+  "tag": "^EscapePod(Humble|Toxicity)?\\|deconstruct",
+  "line": "."
+ },
+ {
+  "class": "e",
+  "why": "a second escape pod stays on the reference (it cannot be deconstructed there, see above): the world object counts and the saved objects keep its three pods (EscapePod, EscapePodHumble, EscapePodToxicity) the script built, which this server deconstructs (EXPECTED: not comparable)",
+  "script": "^sweep_build_1$",
+  "line": "^~ scene:WorldObjectsHandler WorldObjectsHandler\\._(allWorldObjectsGroups of EscapePod(Humble|Toxicity)?: changed by ref 1 ours 0|constructedWorldObjectsGroups: ref )"
+ },
+ {
+  "class": "c",
+  "why": "a built ToxicityDiorama2 holds two wreck doors that the game registers as constructed WreckPilar world objects (WorldObjectFromScene children, neither saved nor networked); this server makes none, so the constructed count of WreckPilar stays 2 lower (EXPECTED: approximations)",
+  "script": "^sweep_build_3$",
+  "line": "^~ scene:WorldObjectsHandler WorldObjectsHandler\\._constructedWorldObjectsGroups: ref "
+ },
+ {
+  "class": "b",
+  "why": "time: the same message, a few script steps earlier or later (machine coroutines and the 30-frame host run on their own clocks; EXPECTED: Time)",
+  "line": "^~ shifted"
+ },
+ {
+  "class": "b",
+  "why": "time: an autocrafter's craft round starts every craftEveryXSec after its own first one (_instancedAutocrafters % 50 / 10 s), on each server's own clock; an ingredient that arrives within milliseconds of a round is used by it on one server and by the next round on the other, so that craft (its animation and the craft count) comes a whole round apart, beyond the pairing window (EXPECTED: Time)",
+  "tag": "\\|autocraft at ",
+  "line": "WorldObjectsHandler\\.AddOneToTotalCraftClientRpc|ConstructibleProxy\\.StartCraftAnimationClientRpc"
+ },
+ {
+  "class": "b",
+  "why": "an animal's owner simulates it: the host owns the animals it spawned and sends their animator state (NetworkAnimator), here the nearest player owns them (EXPECTED: the reference has a host player)",
+  "line": "NetworkAnimator\\.(SendAnimState|SendParametersUpdate|SendAnimTrigger)ClientRpc"
+ },
+ {
+  "class": "b",
+  "why": "time: the game's clock runs slower than wall time when its frames stall (Time.maximumDeltaTime caps a frame's step at a third of a second), so a cooldown that counts down by deltaTime lags (EXPECTED: Time)",
+  "line": "VehicleBackToGarage\\._cooldown"
+ },
+ {
+  "class": "d",
+  "why": "meteor events: when one starts, its seed, its target player and place (MeteoHandler.TryToLaunchAnEventLogic and LaunchSpecificMeteoEvent: Random.Range); the reference picks the host's own position (the player nearest the launch, EXPECTED)",
+  "line": "MeteoHandler\\._(currentSeed|selectedDataMeteoEventIndex|timeNewMeteoSet|asteroidReference\\w+)"
+ },
+ {
+  "class": "d",
+  "why": "story events: each try (every 3600 / eventsTryEveryHour s) picks an event at random and launches it on a chance (StoryEventsHandler.TryToLaunchAnEventLogic: Random.Range), so the event and its message come at another moment, beyond the pairing window, or not within the script at all (the lists of triggered events and received messages end with one more on one server; EXPECTED: randomness)",
+  "line": "StoryEventsHandler\\.AnEventHasBeenTriggeredClientRpc|MessagesHandler\\.AddNewReceivedMessageClientRpc|StoryEventsHandler\\._triggeredStoryEvents: ref|MessagesHandler\\._receivedMessages: ref|^(messages|storyEvents): \\d+ records"
+ },
+ {
+  "class": "b",
+  "why": "gauges under the sweep's keep-alive (Breath/Drink/Eat every 30 s) rise and fall in a sawtooth, so the rate over the second half depends on where in the tooth each server was; the gauges are compared in players.json (EXPECTED: Time)",
+  "line": "PlayerGaugesHandler\\._(oxygen|thirst|health)(Max)?Value: rate"
+ },
+ {
+  "class": "b",
+  "why": "network visibility by distance: another player's object reaches the reference's probe only once that player stands near, so its first state there is its moved one (EXPECTED: network visibility)",
+  "line": "^~ object player@client"
+ },
+ {
+  "class": "b",
+  "line": "\"object\": \"player@client\\d\"",
+  "why": "network visibility by distance: another player's object reaches the reference's probe only while that player is in range (the host's own range check), so the reference creates or destroys it at other moments than this server (EXPECTED)"
+ },
+ {
+  "class": "b",
+  "why": "inventory protection: another player's backpack and equipment are refused here, the game's host takes them from anyone (EXPECTED: safety rules)",
+  "tag": "refused here|first player backpack|second player reads the first",
+  "line": "."
+ },
+ {
+  "class": "d",
+  "why": "what a recycler drops lands on random spots of its drop bounds (ConstructibleProxy.RecycleContent: Random.Range; EXPECTED: randomness)",
+  "tag": "\\|recycle$",
+  "line": "\"msg\": \"create\""
+ },
+ {
+  "class": "d",
+  "script": "^sweep_(feed|build_[123]|water|autocraft_AutoCrafter1_[123])$",
+  "line": "^worldObjects order at ",
+  "why": "the saved world objects come in the order they were made, and savediff pairs the new ones by group and place, else by rank: machines that make a random group (ore extractors and breakers, a built wreck's loot, a disintegrator's ingredients) and crops that grow on random spots reorder them (EXPECTED: randomness; the record counts are compared on their own line)"
+ },
+ {
+  "class": "d",
+  "script": "^sweep_autocraft_",
+  "line": "^inventories\\[\\d+\\] \\(\\d+\\)\\.woIds: ref \"NEW#[0-9,NEW#]*\" ours \"NEW#[0-9,NEW#]*\"$",
+  "why": "two items of one group at one place are paired in the order of the world object list, which the random ids decide, while the inventory lists them as they arrived; the pairing can cross (EXPECTED: randomness)"
+ },
+ {
+  "class": "d",
+  "kind": "rate",
+  "why": "the growth rate from a few polls: each poll lands at its own moment, so two runs of the game differ by as much (a quarter) as this server does from it"
+ },
+ {
+  "class": "b",
+  "script": "^sweep_sharing",
+  "line": "\\.woIds: ref|^worldObjects(: \\d+ records| order at)|_allWorldObjectsGroups of Iron",
+  "why": "inventory protection: the second player's take from and add to the first player's backpack are refused here, the game's host does them (the first player's backpack and what the second added to it differ)"
+ },
+ {
+  "class": "b",
+  "script": "^sweep_vehicle\\.A$",
+  "line": "^worldObjects(: \\d+ records| order at ref \\d+ / ours \\d+: ref \\[.\\d+.)",
+  "why": "a failed AddNewItemToInventory leaves its object in the game and destroys it here (EXPECTED): the three adds the script makes to a full inventory"
+ },
+ {
+  "class": "c",
+  "script": "^sweep_system$",
+  "tag": "^Elevator\\|scene interpolation$",
+  "line": "\"args\": \\[0, 0\\.0, 0\\.25.*StartInterpolationClientRpc",
+  "why": "a StartInterpolation for world object id 0 is not run here: the game creates a fresh scene world object for it (saved, not a scene object) on each such call once the last has finished; a client could grow the save at will (safety, EXPECTED.md)"
+ },
+ {
+  "class": "c",
+  "script": "^sweep_system$",
+  "tag": "^Elevator\\|scene interpolation$",
+  "line": "\"args\": \\[\"WO@[0-9.]+\", 0\\.0, 0\\.25.*StartInterpolationClientRpc",
+  "why": "a StartInterpolation for an Elevator the probe built (a player-made id) is not run here: only a scene object's move is started, at most 1024 at once (hardening 573d45a, EXPECTED.md); the game's Elevator prefab is a scene object and the late-game save's 29 Elevators all have scene ids"
+ },
+ {
+  "class": "c",
+  "script": "^sweep_system$",
+  "line": "^worldObjects\\[\\d+\\] field order: ref \\['id', 'gId', 'pos', 'rot', 'planet', 'grwth'\\] ours \\['id', 'gId', 'pos', 'rot', 'planet'\\]$",
+  "why": "the built Elevator's move was not started here (above), so it has no growth field in the save"
+ },
+ {
+  "class": "c",
+  "script": "^sweep_system$",
+  "line": "_allWorldObjectsGroups of Elevator: changed by ref 2 ours 1|_constructedWorldObjectsGroups",
+  "why": "the fresh Elevator world object of StartInterpolation for id 0 (see above): the reference counts one more"
+ }
+]
