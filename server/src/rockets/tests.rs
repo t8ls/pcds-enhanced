@@ -80,7 +80,8 @@ fn departure_switches_planet_after_the_launch() {
     assert!(centre.iter().zip(pivot).map(|(a, b)| (a - b) * (a - b)).sum::<f32>().sqrt() > 20.0, "{centre:?}");
     assert_eq!(super::rocket_on(&g, platform, "MachineRocket"), None, "the rocket by the pivot is not at the craft spawn");
     g.wos.get_mut(&rocket).unwrap().position = centre;
-    let args = Args(vec![json!(super::INTERPLANETARY_TRAVEL), json!(stable_hash("Humble")), json!(0)]);
+    let travel = if g.net_data.game_version == "2.206" { 12 } else { 9 };
+    let args = Args(vec![json!(travel), json!(stable_hash("Humble")), json!(0)]);
     let from = g.net.out.len();
     assert!(super::rpc(&mut g, 1, net, 1, "MachineDeparturePlatform.StartDepartureSequenceServerRpc", &args));
     // Once only.
@@ -94,6 +95,47 @@ fn departure_switches_planet_after_the_launch() {
     // The switch itself a frame later, and the platform can start again afterwards.
     super::tick(&mut g);
     assert!(!g.ext.rockets.departures[&platform].started);
+}
+
+#[test]
+fn magnetaris_travel_moves_aqualis_to_skeo_with_cargo() {
+    let (platform, rocket, iron) = (210_000_040, 210_000_041, 210_000_042);
+    let Some(mut g) = game(
+        vec![
+            placed(platform, "DeparturePlatform", "1037,149,803", "Aqualis", json!({})),
+            placed(rocket, "RocketTravel1", "1038.266,156.43,780.7623", "Aqualis", json!({"liId": 70})),
+            json!({"id": iron, "gId": "Iron"}),
+        ],
+        vec![json!({"id": 70, "woIds": iron.to_string(), "size": 20})],
+    ) else { return };
+    if g.net_data.game_version != "2.206" { return; }
+    crate::planets::switch_to_planet(&mut g, stable_hash("Aqualis"), 0, 0);
+    assert_eq!(g.planet_id(), "Aqualis");
+    let net = g.wos[&platform].net.unwrap();
+    let skeo = stable_hash("Skeo");
+
+    // On 2.206, the old travel value is a Magnetaris ending, not a departure.
+    let old = Args(vec![json!(9), json!(skeo), json!(0)]);
+    assert!(super::rpc(&mut g, 1, net, 1, "MachineDeparturePlatform.StartDepartureSequenceServerRpc", &old));
+    assert!(g.ext.rockets.departures[&platform].switch_at.is_none());
+    super::tick(&mut g); // no ending viewers in this isolated test
+    assert_eq!(g.planet_id(), "Aqualis");
+
+    let args = Args(vec![json!(12), json!(skeo), json!(0)]);
+    let from = g.net.out.len();
+    assert!(super::rpc(&mut g, 1, net, 1, "MachineDeparturePlatform.StartDepartureSequenceServerRpc", &args));
+    assert_eq!(g.ext.rockets.departures[&platform].rocket, Some(rocket));
+    run_until(&mut g, 30.0, |g| g.planet_id() == "Skeo").expect("departure must switch to Skeo");
+    let msgs = sent(&g, from);
+    let departure = msgs.iter().position(|n| n == "MachineDeparturePlatform.StartDepartureSequenceClientRpc").unwrap();
+    let fade = msgs.iter().position(|n| n == "MachineDeparturePlatform.SwitchPlanetClientRpc").unwrap();
+    let scene = msgs.iter().position(|n| n == "PlanetNetworkLoader.SwitchToPlanetClientRpc").unwrap();
+    assert!(departure < fade && fade < scene);
+    assert!(!g.wos.contains_key(&rocket));
+    let pod_group = g.data.group_of_ref(g.data.singletons["PlanetNetworkLoader"]["_interplanetaryPodGroup"].as_str().unwrap()).unwrap();
+    let pod = g.first_world_object_of_group(pod_group, skeo).unwrap();
+    assert_eq!(g.inventories[&g.wos[&pod].linked_inventory].items, vec![iron]);
+    assert_eq!(crate::game::world_planet(&g.snapshot(), &g.net_data).unwrap().0, "Skeo");
 }
 
 #[test]
@@ -192,6 +234,44 @@ fn rocket_sent_to_space_multiplies_oxygen() {
     rpc(&mut g, platform, "ConstructibleProxy.SendInSpaceServerRpc");
     assert_eq!(g.net.out.len(), before + 1);
     assert!(matches!(g.net.out.last(), Some((crate::net::Target::Only(1), _, _))));
+}
+
+#[test]
+fn magnetaris_stabilization_rockets_count_once_and_survive_save_reload() {
+    let (platform, first, second) = (210_000_060, 210_000_061, 210_000_062);
+    let Some((tables, _, _, _)) = crate::game::test_tables() else { return };
+    if tables.game_version != "2.206" { return; }
+    let mut g = game(vec![
+        placed(platform, "LaunchPlatform", "200,10,200", "Magnetaris", json!({})),
+        placed(first, "RocketMagneticStabilization1", "220,10,220", "Magnetaris", json!({})),
+        placed(second, "RocketMagneticStabilization2", "230,10,230", "Magnetaris", json!({})),
+    ], vec![]).unwrap();
+    g.rules.world.dlc_planets.push("Magnetaris".into());
+    let magnetaris = stable_hash("Magnetaris");
+    crate::planets::switch_to_planet(&mut g, magnetaris, 0, 0);
+    assert_eq!(g.planet_id(), "Magnetaris");
+    let spot = super::send_pose(&g, platform, Some("locationGameObject")).unwrap();
+    let group = g.data.group("SpaceMultiplierMagneticStabilization").unwrap();
+    let unit = crate::model::unit_index("MagneticStabilization").unwrap();
+    let holder = |g: &Game| g.first_world_object_of_group(group, magnetaris).expect("magnetic space multiplier");
+    for (rocket, expected, count) in [(first, 0.75, 1), (second, 3.25, 2)] {
+        g.wos.get_mut(&rocket).unwrap().position = spot;
+        assert!(rpc(&mut g, platform, "ConstructibleProxy.SendInSpaceServerRpc"));
+        let w = &g.wos[&holder(&g)];
+        assert_eq!(w.unit_multiplier[unit], expected);
+        let items = &g.inventories[&w.linked_inventory].items;
+        assert_eq!(items.len(), count);
+        assert!(items.contains(&rocket));
+    }
+    assert!(g.first_world_object_of_group(group, stable_hash("Prime")).is_none());
+    assert!(rpc(&mut g, platform, "ConstructibleProxy.SendInSpaceServerRpc"));
+    assert_eq!(g.wos[&holder(&g)].unit_multiplier[unit], 3.25);
+
+    let reparsed = SaveFile::parse(&g.snapshot().to_text()).unwrap();
+    let g = crate::game::test_game(reparsed).unwrap();
+    let persisted = &g.wos[&holder(&g)];
+    assert_eq!(persisted.unit_multiplier[unit], 3.25);
+    assert_eq!(g.inventories[&persisted.linked_inventory].items, vec![first, second]);
 }
 
 #[test]

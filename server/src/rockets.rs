@@ -40,6 +40,14 @@ pub(crate) const SPACE_MULTIPLIERS: [(Kind, &str); 8] = [
     (Kind::Biomass, "SpaceMultiplierBiomass"),
     (Kind::Purification, "SpaceMultiplierPurification"),
 ];
+/// The Magnetaris group is absent from pre-expansion tables and not a legacy startup requirement.
+const MAGNETIC_SPACE_MULTIPLIER: (Kind, &str) =
+    (Kind::MagneticStabilization, "SpaceMultiplierMagneticStabilization");
+
+fn space_multiplier_groups() -> impl Iterator<Item = (Kind, &'static str)> {
+    SPACE_MULTIPLIERS.into_iter().chain([MAGNETIC_SPACE_MULTIPLIER])
+}
+
 /// MachineRocketBackAndForth's subclasses: the classes of a rocket platform's prefab, the trade
 /// platform's first and the interplanetary exchange's second.
 pub(crate) const PLATFORM_CLASSES: [&str; 2] = ["MachineRocketBackAndForthTrade", "MachineRocketBackAndForthInterplanetaryExchange"];
@@ -47,8 +55,14 @@ pub(crate) const PLATFORM_CLASSES: [&str; 2] = ["MachineRocketBackAndForthTrade"
 const SPACE_LOCATION: [f32; 3] = [-500.0, -500.0, -500.0];
 /// MachineRocket.destroyAfter: an ignited rocket despawns on the server after this long.
 const ROCKET_DESPAWN_AFTER: f32 = 40.0;
-/// MachineDeparturePlatform.DepartureType.InterplanetaryTravel.
-const INTERPLANETARY_TRAVEL: i32 = 9;
+/// MachineDeparturePlatform.DepartureType.InterplanetaryTravel on the wire.
+fn travel_departure_type(game_version: &str) -> i32 {
+    // 2.206 inserts the three Magnetaris endings before InterplanetaryTravel.
+    match game_version {
+        "2.206" => 12,
+        _ => 9,
+    }
+}
 /// MachineDeparturePlatform's MachineGetInRange around its craft spawn: the nearest rocket
 /// within this distance of it (`get_in_range_centre`, not the platform's pivot).
 const ROCKET_ON_PLATFORM_RANGE: f32 = 8.0;
@@ -276,7 +290,7 @@ fn handle_rocket_multiplier(game: &mut Game, rocket: i32) {
         if game.data.groups[rocket_group].unit(kind.unit_type()) == 0.0 {
             continue;
         }
-        let Some(group) = SPACE_MULTIPLIERS.iter().find(|(k, _)| *k == kind).and_then(|(_, id)| game.data.group(id)) else { continue };
+        let Some(group) = space_multiplier_groups().find(|(k, _)| *k == kind).and_then(|(_, id)| game.data.group(id)) else { continue };
         let existing = game.constructed.iter().copied().find(|c| game.wos.get(c).is_some_and(|w| w.group == group && w.planet_hash() == planet));
         let multiplier = match existing {
             Some(w) => w,
@@ -314,7 +328,7 @@ fn despawn_ignited_rockets(game: &mut Game) {
 // ---- Space multipliers (WorldUnitMultiplierViaInventory on SpaceMultiplier*) ------------
 
 fn space_multiplier_kind(game: &Game, group: usize) -> Option<Kind> {
-    SPACE_MULTIPLIERS.iter().find(|(_, id)| game.data.groups[group].id == *id).map(|(k, _)| *k)
+    space_multiplier_groups().find(|(_, id)| game.data.groups[group].id == *id).map(|(k, _)| k)
 }
 
 /// The unit multiplier one item adds: GetGroupUnitMultiplier / 100.
@@ -364,11 +378,12 @@ fn start_departure(game: &mut Game, object: u64, ending: i32, planet: i32, spawn
     let rocket = rocket_on(game, platform, "MachineRocket");
     let launch = component_f32(game, group, "MachineDeparturePlatform", "_launchTime", 25.0);
     let mut d = Departure { started: true, rocket, ..Default::default() };
-    if ending == INTERPLANETARY_TRAVEL && planet != 0 {
+    let is_travel = ending == travel_departure_type(&game.net_data.game_version);
+    if is_travel && planet != 0 {
         d.switch_at = Some(game.time + launch + 1.0);
         d.planet = planet;
         d.spawn = spawn;
-    } else if ending != INTERPLANETARY_TRAVEL {
+    } else if !is_travel {
         // The endings play on the clients with a player (the ClientRpc skips the others).
         // ponytail: PlayerReady stands for an active player controller; a client between the
         // two at the start holds the platform until it leaves.

@@ -68,9 +68,17 @@ fn oxygen_max(game: &Game, equipment: i32) -> Option<f32> {
     })
 }
 
+fn rebreather_group(game: &Game) -> Option<usize> {
+    let handler = &game.data.singletons["PlayerGaugesHandler"];
+    // Magnetaris added a leading underscore to the serialized field, not a new item.
+    ["_oxygenRebreatherGroupData", "oxygenRebreatherGroupData"]
+        .into_iter()
+        .find_map(|field| handler[field].as_str().and_then(|r| game.data.group_of_ref(r)))
+}
+
 /// SetHasRebreatherServerRpc.
 fn has_rebreather(game: &Game, equipment: i32) -> bool {
-    let rebreather = game.data.singletons["PlayerGaugesHandler"]["oxygenRebreatherGroupData"].as_str().and_then(|r| game.data.group_of_ref(r));
+    let rebreather = rebreather_group(game);
     match (rebreather, game.inventories.get(&equipment)) {
         (Some(g), Some(inv)) => inv.items.iter().any(|i| game.wos.get(i).is_some_and(|w| w.group == g)),
         _ => false,
@@ -283,11 +291,19 @@ mod tests {
         send_on(&mut g, 1, ann, "PlayerGaugesHandler.UpdateGaugesDependingOnEquipmentServerRpc", &[json!(equipment)]);
         assert_eq!((get_f(&g, ann, "_oxygenMaxValue"), get_f(&g, ann, "_oxygenValue")), (100.0, 100.0));
 
-        let rebreather = g.data.singletons["PlayerGaugesHandler"]["oxygenRebreatherGroupData"].as_str().and_then(|r| g.data.group_of_ref(r)).expect("the rebreather group");
+        let rebreather = g.data.group("AirFilter1").expect("the rebreather group");
         let id = g.create_world_object(rebreather, 0, true);
         g.inventory_add(equipment, id, true);
         send_on(&mut g, 1, ann, "PlayerGaugesHandler.SetHasRebreatherServerRpc", &[json!(equipment)]);
         assert!(g.ext.gauges.0[&ann].rebreather);
+        let terra = (stage_value(&g, "startBreathMoreStage") + stage_value(&g, "noNeedForOxygenStage")) / 2.0;
+        assert!(terra.is_finite());
+        let planet = g.planet_hash();
+        g.units.planet_mut(planet).unwrap().units.iter_mut()
+            .find(|u| u.kind == crate::units::Kind::Terraformation).unwrap().total = terra;
+        let normal = outside_oxygen(&mut g, ann, false);
+        let filtered = outside_oxygen(&mut g, ann, true);
+        assert!(normal < filtered && filtered < 0.0, "{normal} -> {filtered}");
         g.inventory_remove(equipment, id);
         send_on(&mut g, 1, ann, "PlayerGaugesHandler.SetHasRebreatherServerRpc", &[json!(equipment)]);
         assert!(!g.ext.gauges.0[&ann].rebreather);
