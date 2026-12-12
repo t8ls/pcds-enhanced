@@ -75,7 +75,7 @@ docker-test: docker
 
 dist: build
 	rm -rf dist/$(DIST) && mkdir -p dist/$(DIST)/web
-	cp $(RELEASE)/pcds $(RELEASE)/libsteam_api.so install.sh README.md CHANGELOG.md LICENSE THIRD_PARTY_LICENSES dist/$(DIST)/
+	cp $(RELEASE)/pcds $(RELEASE)/libsteam_api.so README.md CHANGELOG.md LICENSE THIRD_PARTY_LICENSES dist/$(DIST)/
 	cp server/web/index.html dist/$(DIST)/web/
 	cp -r docs dist/$(DIST)/docs
 	set -o pipefail; tar -C dist --owner=0 --group=0 --numeric-owner --sort=name -cf - $(DIST) | gzip -n > dist/$(DIST).tar.gz
