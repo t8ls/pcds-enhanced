@@ -5,43 +5,9 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-/// A file mapped read-only into memory (the data folder is several gigabytes; only what is
-/// read is paged in).
-struct Map {
-    ptr: *const u8,
-    len: usize,
-}
-
-impl Map {
-    fn open(path: &Path) -> std::io::Result<Map> {
-        use std::os::fd::AsRawFd;
-        let file = std::fs::File::open(path)?;
-        let len = file.metadata()?.len() as usize;
-        if len == 0 {
-            return Ok(Map { ptr: std::ptr::NonNull::dangling().as_ptr(), len: 0 });
-        }
-        // SAFETY: a private read-only mapping of a file we keep no writable handle to.
-        let ptr = unsafe { libc::mmap(std::ptr::null_mut(), len, libc::PROT_READ, libc::MAP_PRIVATE, file.as_raw_fd(), 0) };
-        if ptr == libc::MAP_FAILED {
-            return Err(std::io::Error::last_os_error());
-        }
-        Ok(Map { ptr: ptr as *const u8, len })
-    }
-
-    fn bytes(&self) -> &[u8] {
-        // SAFETY: the mapping lives as long as self and is never written.
-        unsafe { std::slice::from_raw_parts(self.ptr, self.len) }
-    }
-}
-
-impl Drop for Map {
-    fn drop(&mut self) {
-        if self.len > 0 {
-            // SAFETY: unmapping what open mapped, once.
-            unsafe { libc::munmap(self.ptr as *mut libc::c_void, self.len) };
-        }
-    }
-}
+#[path = "file_map.rs"]
+mod file_map;
+use file_map::Map;
 
 /// Little-endian reads as Unity serializes: strings and arrays are an int32 count, then the
 /// items, then padding to 4 bytes.
