@@ -79,18 +79,19 @@ impl Updates {
 impl Front {
     pub(super) fn update_status(&self) -> Value {
         let u = &self.updates;
+        let feed = self.banks.as_ref().and_then(|_| updater::releases_url());
         json!({
             "state": if u.busy.is_some() { "busy" } else { "idle" },
             "doing": u.busy.as_ref().map(|(_, what)| what.clone()),
             "seq": u.seq,
             "last": u.history.back(),
             "history": u.history,
-            "auto": u.auto,
+            "auto": u.auto && feed.is_some(),
             "checkHours": u.every.as_secs() / 3600,
             "latest": u.latest,
             "available": u.newer,
             "checkedAt": u.checked,
-            "releases": self.banks.as_ref().map(|_| updater::shown_url(&updater::releases_url())),
+            "releases": feed.as_deref().map(updater::shown_url),
         })
     }
 
@@ -121,13 +122,18 @@ impl Front {
         if self.updates.busy.is_some() || self.phase != Phase::Idle {
             return (409, json!({"error": "an update or a flip is under way", "doing": self.updates.busy.as_ref().map(|b| b.1.clone())}).to_string());
         }
+        let rollback = body["rollback"] == true;
+        let feed = updater::releases_url();
+        if !rollback && feed.is_none() {
+            return error(409, updater::MANUAL_UPDATES);
+        }
         let Some(live) = &self.live else { return error(503, "the game is starting") };
         let target = updater::other(&live.name).to_string();
         // The e2e tests' fault injection; off unless the front was started with PCDS_DEV=test-faults.
         let fail = body["failForTest"].as_str().filter(|_| crate::config::dev("test-faults").is_some()).map(str::to_string);
         self.updates.seq += 1;
         let seq = self.updates.seq;
-        if body["rollback"] == true {
+        if rollback {
             if let Some(dir) = &self.banks {
                 let Some(info) = updater::info(dir, &target) else { return error(400, &format!("bank {target} holds no release to go back to")) };
                 if let Err(e) = updater::compatible_for(&info, live.info(), true) {
@@ -142,8 +148,9 @@ impl Front {
         let Some(dir) = self.banks.clone() else {
             return error(400, "no banks: this server runs from a build, not from pcds run (PCDS_HOME/bin); rollback flips between two copies of it");
         };
+        let Some(feed) = feed else { return error(409, updater::MANUAL_UPDATES) };
         if body["check"] == true {
-            self.check(seq);
+            self.check(seq, feed);
             return (200, json!({"ok": true, "seq": seq}).to_string());
         }
         // Before the download: a release that cannot be flipped to is not fetched for nothing.
@@ -151,7 +158,7 @@ impl Front {
             return error(409, &e);
         }
         let version = body["version"].as_str().map(str::to_string);
-        self.download(seq, dir, target, version, body["onlyNewer"] == true, false);
+        self.download(seq, dir, target, version, body["onlyNewer"] == true, false, feed);
         (200, json!({"ok": true, "seq": seq}).to_string())
     }
 
@@ -159,13 +166,14 @@ impl Front {
     /// flips when it is in. `only_newer`: install only a later release than the live bank's.
     /// `auto`: the automatic check, which also leaves out the release rolled back from; an
     /// update asked for clears that note.
-    pub(super) fn download(&mut self, seq: u64, dir: PathBuf, bank: String, version: Option<String>, only_newer: bool, auto: bool) {
+    #[allow(clippy::too_many_arguments)]
+    fn download(&mut self, seq: u64, dir: PathBuf, bank: String, version: Option<String>, only_newer: bool, auto: bool, feed: String) {
         let live = self.live.as_ref().and_then(|b| b.info().cloned()).unwrap_or_default();
         let held = self.held_release(&dir);
         let tx = self.updates.tx.clone();
         self.updates.busy = Some((seq, format!("downloading {} into bank {bank}", version.as_deref().unwrap_or("the latest release"))));
         answer_on_thread(tx, seq, move || {
-            let release = updater::lookup(&updater::releases_url(), version.as_deref())?;
+            let release = updater::lookup(&feed, version.as_deref())?;
             if only_newer && !updater::newer(&release.tag, &held) {
                 return Ok(Done::UpToDate { seq, tag: release.tag });
             }
@@ -186,11 +194,11 @@ impl Front {
     }
 
     /// The latest release looked up on a thread of its own; nothing is installed.
-    pub(super) fn check(&mut self, seq: u64) {
+    fn check(&mut self, seq: u64, feed: String) {
         let live = self.banks.as_deref().map(|dir| self.held_release(dir)).unwrap_or_default();
         let tx = self.updates.tx.clone();
         self.updates.busy = Some((seq, "checking for a new release".into()));
-        answer_on_thread(tx, seq, move || updater::lookup(&updater::releases_url(), None).map(|release| Done::Checked { seq, newer: updater::newer(&release.tag, &live), tag: release.tag }));
+        answer_on_thread(tx, seq, move || updater::lookup(&feed, None).map(|release| Done::Checked { seq, newer: updater::newer(&release.tag, &live), tag: release.tag }));
     }
 
     /// What the threads of the updates have done, and the schedule of the automatic check.
@@ -198,7 +206,7 @@ impl Front {
         while let Ok(done) = self.updates.rx.try_recv() {
             self.on_done(done);
         }
-        self.check_on_schedule();
+        self.check_on_schedule(updater::releases_url);
     }
 
     /// One outcome of an update's thread: recorded, and a downloaded release flipped to.
@@ -244,8 +252,8 @@ impl Front {
     }
 
     /// The automatic check, when the rule update.auto is on and its time has come.
-    fn check_on_schedule(&mut self) {
-        if self.updates.auto && Instant::now() >= self.updates.next_check {
+    fn check_on_schedule(&mut self, feed: impl FnOnce() -> Option<String>) {
+        if self.updates.auto && Instant::now() >= self.updates.next_check && let Some(feed) = feed() {
             self.updates.next_check = Instant::now() + self.updates.every;
             if let (Some(dir), Some(live), None, Phase::Idle) = (self.banks.clone(), &self.live, &self.updates.busy, self.phase) {
                 let bank = updater::other(&live.name).to_string();
@@ -253,7 +261,7 @@ impl Front {
                 let seq = self.updates.seq;
                 info!("update: checking for a new release (the rule update.auto is on)");
                 self.updates.auto_seq = Some(seq);
-                self.download(seq, dir, bank, None, true, true);
+                self.download(seq, dir, bank, None, true, true, feed);
             } else {
                 self.updates.next_check = Instant::now() + BUSY_RETRY.min(self.updates.every);
                 info!("update: the automatic check waits ({}): next in {} min", if self.live.is_none() || self.phase != Phase::Idle { format!("the world is not running ({:?})", self.phase) } else { "an update is under way".into() }, BUSY_RETRY.min(self.updates.every).as_secs() / 60);
@@ -290,6 +298,18 @@ mod tests {
         assert_ne!(front.update_request(&json!({"version": null})).0, 400);
     }
 
+    #[test]
+    fn auto_update_without_a_feed_does_not_schedule_a_job() {
+        let mut front = test_front();
+        front.updates.auto = true;
+        front.updates.next_check = Instant::now() - Duration::from_secs(60);
+        let due = front.updates.next_check;
+        front.check_on_schedule(|| None);
+        assert_eq!(front.updates.next_check, due);
+        assert_eq!(front.updates.seq, 0);
+        assert!(front.updates.busy.is_none());
+    }
+
     /// The automatic check that failed (GitHub offline, a rate limit) is made again within the
     /// hour, not after the day of the check interval; one that finds the world busy within 10
     /// minutes; a check that works waits its interval.
@@ -300,7 +320,7 @@ mod tests {
         front.updates.every = Duration::from_secs(24 * 3600);
         // A check that cannot run (no live bank: the world is stopped or recovering).
         front.updates.next_check = Instant::now();
-        front.updates();
+        front.check_on_schedule(|| Some("http://127.0.0.1:9".into()));
         let wait = front.updates.next_check.saturating_duration_since(Instant::now());
         assert!(wait > Duration::from_secs(590) && wait <= BUSY_RETRY, "{wait:?}");
         // A check that failed.

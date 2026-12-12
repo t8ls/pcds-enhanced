@@ -1633,14 +1633,14 @@ function renderUpdates(s) {
   $('updBusy').hidden = !busy; $('updBusyText').textContent = busy || '';
   const noBanks = !b.dir;
   const stopped = worldStopped(s);
-  for (const id of ['updNow', 'updCheck', 'updInstall']) $(id).disabled = !!busy || noBanks || stopped;
+  for (const id of ['updNow', 'updCheck', 'updInstall']) $(id).disabled = !!busy || noBanks || stopped || !u.releases;
   // Nothing to go back to while the other bank is empty (a server that was never updated).
   const noOther = !noBanks && !(b.installed || []).some(x => x.info && (!b.live || x.bank !== b.live.bank));
   $('updRollback').disabled = !!busy || stopped || noOther;
   $('updRollback').title = noOther ? 'The other bank is empty: there is no earlier release to go back to' : '';
   $('updNow').textContent = u.available ? `Update to ${u.latest}` : 'Update now';
-  $('updNote').textContent = stopped ? 'The world is stopped, so no release runs it and there is nothing to hand over: start the world first, then update. (pcds upgrade VERSION --restart on the host installs a release and restarts the server.)' : noBanks ? 'This server runs from a build, not from installed banks (pcds run): updates need pcds run; Roll back flips between two copies of this build.'
-    : `${rollbackBlocked(s) ? `Rolling back needs a restart (${rollbackBlocked(s)}): pcds upgrade --rollback --restart on the host. ` : ''}Automatic updates: ${u.auto ? `on, a check every ${u.checkHours} h` : 'off (rule update.auto in Config)'}. Releases from ${u.releases || 'GitHub'}.`;
+  $('updNote').textContent = !u.releases ? 'Manual updates: install a matching beta package on the host. A local rollback is separate.' : stopped ? 'The world is stopped, so no release runs it and there is nothing to hand over: start the world first, then update. (pcds upgrade VERSION --restart on the host installs a release and restarts the server.)' : noBanks ? 'This server runs from a build, not from installed banks (pcds run): updates need pcds run; Roll back flips between two copies of this build.'
+    : `${rollbackBlocked(s) ? `Rolling back needs a restart (${rollbackBlocked(s)}): pcds upgrade --rollback --restart on the host. ` : ''}Automatic updates: ${u.auto ? `on, a check every ${u.checkHours} h` : 'off (rule update.auto in Config)'}. Releases from ${u.releases}.`;
   const installed = (b.installed || []).length ? b.installed : (b.live ? [{ bank: b.live.bank, info: b.live }] : []);
   $('banks').replaceChildren(table(['Bank', 'Release', 'Protocol', 'Format', 'State'], installed.map(x => {
     const i = x.info || {}, running = b.live && b.live.bank === x.bank;

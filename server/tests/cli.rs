@@ -78,6 +78,31 @@ fn fake_bank(dir: &Path, bank: &str, script: &str, tables_format: u32) {
     std::fs::write(bank.join("bank.json"), info.to_string()).unwrap();
 }
 
+/// No feed means a check, install or restart cannot touch a bank or ask the network.
+#[test]
+fn upgrade_requires_an_explicit_release_feed() {
+    let dir = test_dir("manual-updates");
+    fake_bank(&dir, "a", "true", 1);
+    let active = dir.join("run/bin/active");
+    let bank = dir.join("run/bin/a/pcds");
+    std::fs::write(&active, "a\n").unwrap();
+    let before = std::fs::read(&bank).unwrap();
+    for args in [&["upgrade", "--check"][..], &["upgrade", "v9.9.9"], &["upgrade", "--restart"]] {
+        let out = Command::new(PCDS)
+            .args(args)
+            .env("PCDS_HOME", dir.join("run"))
+            .env_remove("PCDS_RELEASES")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+        assert!(text(&out).contains("no PCDS_RELEASES feed is configured"), "{}", text(&out));
+        assert_eq!(std::fs::read(&active).unwrap(), b"a\n");
+        assert_eq!(std::fs::read(&bank).unwrap(), before);
+        assert!(!dir.join("run/bin/b").exists());
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// A release the server gave up for crashing (banks/rolled-back with a reason) is in `pcds status`,
 /// a rollback of the owner's (no reason) is not explained there.
 #[test]

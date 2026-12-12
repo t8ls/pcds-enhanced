@@ -1,5 +1,10 @@
 # Planet Crafter dedicated server
 
+> Beta fork note: the original upstream installer commands below install the upstream
+> release, not this fork. Do not run them to install or update this beta. The beta
+> has no default update feed; use the matching beta archive and its quickstart.
+
+
 A dedicated server for [The Planet Crafter](https://store.steampowered.com/app/1284190/The_Planet_Crafter/),
 written in Rust. It speaks the game's network protocol and runs the host side of the game
 itself: no game client, no Wine and no Steam account while it runs. Players join from the
@@ -294,7 +299,7 @@ ones for tests and tools.
 | `PCDS_ADMIN` | `127.0.0.1:7782` | admin API and web page; `off` disables them. Plain HTTP: keep it on 127.0.0.1 and reach it from elsewhere through an SSH tunnel (`ssh -L 7782:127.0.0.1:7782 HOST`) or a TLS proxy ([docs/reverse-proxy.md](docs/reverse-proxy.md), with Caddy and nginx configurations); another address logs a warning at every start, `pcds doctor` warns, and other machines get at most 48 of its 64 connections, 16 per address |
 | `PCDS_ADMIN_TOKEN` | generated | the admin API's bearer token |
 | `PCDS_WORLD` | `world` | the world the server runs: `run/worlds/<name>.json` (`pcds world use NAME`) |
-| `PCDS_RELEASES` | GitHub's API for this project | where `pcds upgrade` and the rule `update.auto` look up releases (a mirror) |
+| `PCDS_RELEASES` | unset (manual updates) | where `pcds upgrade` and the rule `update.auto` look up releases (a mirror) |
 
 A value that is not what the setting takes (`PCDS_SESSION=five`, an address without a port)
 stops the server at start, with the setting named in `./pcds logs`.

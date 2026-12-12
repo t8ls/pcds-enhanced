@@ -15,7 +15,7 @@ An operator meets 12 variables, no more (12 is the budget, and a test keeps it):
 | `PCDS_ADMIN` | `127.0.0.1:7782` | The admin API and web page's address; off disables them. |
 | `PCDS_ADMIN_TOKEN` | unset | The admin API's bearer token (pcds token). |
 | `PCDS_WORLD` | `world` | The world pcds starts: worlds/<name>.json (pcds world use NAME). |
-| `PCDS_RELEASES` | unset | Where pcds upgrade and update.auto look up releases; unset: GitHub's API for this project. A mirror, or a test's server (plain http only for 127.0.0.1). |
+| `PCDS_RELEASES` | unset | Where pcds upgrade and update.auto look up releases; unset: manual updates only. An explicit release feed or a test server (plain http only for 127.0.0.1). |
 
 ## Where the installation is
 

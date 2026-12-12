@@ -582,7 +582,10 @@ impl Ctx {
     }
 
     fn check_feed(&self, r: &mut Report) {
-        let url = self.releases_url();
+        let Some(url) = self.releases_url() else {
+            r.pass("update feed", crate::updater::MANUAL_UPDATES);
+            return;
+        };
         let shown = crate::updater::shown_url(&url);
         let auto = crate::rules::Rules::load(&self.rules_file()).unwrap_or_default().update.auto;
         match crate::updater::latest_tag(&url) {

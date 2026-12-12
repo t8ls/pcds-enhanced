@@ -23,14 +23,13 @@ use serde_json::{json, Value};
 use crate::msg::{json as show, BankInfo, Fallback, RolledBack};
 use crate::util::to_hex;
 
-/// The releases of this project (PCDS_RELEASES points elsewhere: a mirror, or a test).
-pub const RELEASES: &str = "https://api.github.com/repos/perara/planet-crafter-dedicated-server/releases";
+pub const MANUAL_UPDATES: &str = "Manual updates: no PCDS_RELEASES feed is configured. Install a matching beta package manually.";
 /// The largest tarball read (a release is about 15 MB).
 const MAX_DOWNLOAD: u64 = 256 << 20;
 pub const BANKS: [&str; 2] = ["a", "b"];
 
-pub fn releases_url() -> String {
-    crate::env("PCDS_RELEASES").unwrap_or_else(|| RELEASES.into())
+pub fn releases_url() -> Option<String> {
+    crate::env("PCDS_RELEASES").filter(|url| !url.trim().is_empty())
 }
 
 #[derive(Debug)]
@@ -903,7 +902,7 @@ pub mod tests {
     #[test]
     fn releases_come_over_https_with_plain_tags_and_files() {
         // http only from 127.0.0.1, which only a test's PCDS_RELEASES names.
-        assert!(local("http://127.0.0.1:8080/releases") && !local("http://127.0.0.1.evil.example/releases") && !local("http://example.com/releases") && !local(RELEASES));
+        assert!(local("http://127.0.0.1:8080/releases") && !local("http://127.0.0.1.evil.example/releases") && !local("http://example.com/releases"));
         let e = get(&agent(false), "http://127.0.0.1:9/releases/latest").unwrap_err();
         assert!(e.to_lowercase().contains("https"), "{e}");
         for good in ["v0.6.0", "0.6.0", "v1.0.0-rc.1", "v2_b"] {

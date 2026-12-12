@@ -27,9 +27,10 @@ impl Ctx {
         if (rollback && (version.is_some() || check)) || (check && restart) {
             return Err(USAGE.into());
         }
+        let feed = if rollback { None } else { Some(self.releases_url().ok_or(updater::MANUAL_UPDATES)?) };
         let banks = self.banks();
         if check {
-            let release = updater::lookup(&self.releases_url(), version.as_deref())?;
+            let release = updater::lookup(feed.as_deref().ok_or(updater::MANUAL_UPDATES)?, version.as_deref())?;
             println!("{}: {}", if version.is_some() { "found" } else { "latest release" }, release.tag);
             self.print_banks(None);
             return Ok(());
@@ -56,7 +57,7 @@ impl Ctx {
             updater::clear_fallback(&banks)?;
             say(format!("bank {target} ({}) is the active one now", describe(&info)));
         } else {
-            let release = updater::lookup(&self.releases_url(), version.as_deref())?;
+            let release = updater::lookup(feed.as_deref().ok_or(updater::MANUAL_UPDATES)?, version.as_deref())?;
             say(format!("downloading {} into bank {target}", release.tag));
             let info = updater::install(&release, &banks, &target, None)?;
             updater::set_active(&banks, &target)?;
@@ -132,9 +133,9 @@ impl Ctx {
     }
 
     /// Where releases are looked up: PCDS_RELEASES from the environment, else from server.env
-    /// (what the running server uses), else GitHub's.
-    pub(super) fn releases_url(&self) -> String {
-        crate::env("PCDS_RELEASES").or_else(|| self.env_get("PCDS_RELEASES")).unwrap_or_else(updater::releases_url)
+    /// (what the running server uses). No feed is provided by default.
+    pub(super) fn releases_url(&self) -> Option<String> {
+        updater::releases_url().or_else(|| self.env_get("PCDS_RELEASES").filter(|url| !url.trim().is_empty()))
     }
 
     /// In the container: which release the server runs from, against the image's. A hot update
