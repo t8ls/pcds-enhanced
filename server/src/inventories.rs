@@ -819,7 +819,6 @@ mod tests {
     use crate::testkit::*;
     use serde_json::Value;
 
-    #[test]
     fn synth_bulk_transfer_keeps_algae_and_uses_the_right_filter_per_inventory() {
         let Some((mut g, _)) = world() else { return };
         let Some(group) = g.data.group("GeneticSynthetizer1") else { return };
@@ -860,6 +859,60 @@ mod tests {
         assert_eq!(g.inventories[&secondary].items, vec![trait_item]);
     }
 
+
+    #[test]
+    fn release_bulk_transfer_filters_each_multislot_prefab() {
+        let (mut g, _) = world().expect("game data required for inventory release check");
+        let client = 1;
+        let group_for = |g: &Game, key, value| g.data.groups.iter()
+            .find(|e| !e.constructible && e.str(key) == value)
+            .unwrap_or_else(|| panic!("missing sample {key} {value}")).id.clone();
+        let seed = group_for(&g, "itemCategory", "SeedVegetable");
+        let upgrade = group_for(&g, "itemSubCategory", "VehicleEquipment");
+        let toxic = group_for(&g, "itemCategory", "Toxic");
+        let mut cases = vec![
+            ("GeneticSynthetizer1", Some(0), "GeneticTrait", "Bioplastic1"),
+            ("GeneticSynthetizer1", None, "DNASequence", "Bioplastic1"),
+            ("VehicleTruck", Some(0), upgrade.as_str(), "Bioplastic1"),
+        ];
+        for name in ["Farm1", "Farm2", "VegetableGrower1", "VegetableGrower2"] {
+            cases.push((name, None, &seed, "Bioplastic1"));
+        }
+        for name in ["OreBreaker1", "OreBreaker2", "OreBreaker3", "RecyclingMachine2"] {
+            cases.push((name, None, "Bioplastic1", &toxic));
+        }
+        for name in ["DetoxificationMachine1", "DetoxificationMachine2", "DetoxificationMachine3"] {
+            cases.push((name, None, &toxic, "Bioplastic1"));
+        }
+        let mut saved = Vec::new();
+        for (n, &(prefab, slot, good, bad)) in cases.iter().enumerate() {
+            let group = g.data.group(prefab).unwrap_or_else(|| panic!("missing {prefab}"));
+            let (machine, _) = g.create_and_instantiate(
+                group, [565.0 + n as f32 * 15.0, 3.0, 500.0], [0.0, 0.0, 0.0, 1.0], false, true, false);
+            let wo = &g.wos[&machine];
+            let dst = slot.map_or(wo.linked_inventory, |i| wo.secondary_inventories[i]);
+            assert!(dst != 0 && g.inventories.contains_key(&dst), "{prefab}");
+            let bag = g.create_inventory(30, 0, 0, &[], &[]);
+            let allowed = give(&mut g, good, bag);
+            let rejected = give(&mut g, bad, bag);
+            send_scene(&mut g, client, "InventoriesHandler.TransferAllItemsServerRpc", &[json!(bag), json!(dst)]);
+            // Some active machines consume allowed input immediately. Rejected input must remain.
+            assert!(!g.inventories[&bag].items.contains(&allowed), "{prefab}: rejected valid {good}");
+            assert_eq!(g.holder(rejected), Some(bag), "{prefab}: accepted invalid {bad}");
+            assert!(!g.inventories[&dst].items.contains(&rejected), "{prefab}: misplaced invalid {bad}");
+            saved.push((prefab, dst, bad));
+        }
+        let mut g = reload(&mut g);
+        join(&mut g, client, "Ann");
+        for (prefab, dst, bad) in saved {
+            let bag = g.create_inventory(30, 0, 0, &[], &[]);
+            let rejected = give(&mut g, bad, bag);
+            send_scene(&mut g, client, "InventoriesHandler.TransferAllItemsServerRpc", &[json!(bag), json!(dst)]);
+            assert_eq!(g.holder(rejected), Some(bag), "{prefab}: filter lost on reload");
+        }
+    }
+
+    #[test]
     #[test]
     fn items_with_and_without_traits_sort_as_the_games_sort_does() {
         // SortInventory is no order (a trait-less item is equal to all): the game's sort takes

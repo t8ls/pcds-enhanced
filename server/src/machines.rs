@@ -935,8 +935,9 @@ fn apply_inventory_filters(game: &mut Game, wo: i32) {
             for entry in entries.iter().filter(|c| c["type"] == "InventoryAuthorizedGroups") {
                 let Some(path) = entry["path"].as_str() else { continue };
                 let index = entries.iter()
-                    .find(|c| c["type"] == "InventoryAssociatedProxy" && c["path"] == path)
-                    .and_then(|c| c["fields"]["_secondaryInventoryIndex"].as_i64());
+                    .filter(|c| c["type"] == "InventoryAssociatedProxy" && c["path"] == path)
+                    .filter_map(|c| c["fields"]["_secondaryInventoryIndex"].as_i64())
+                    .min(); // Primary (-1) wins if a secondary proxy shares the root node.
                 let secondary = match index {
                     Some(i) if i >= 0 => Some(i as usize),
                     Some(_) => None,
