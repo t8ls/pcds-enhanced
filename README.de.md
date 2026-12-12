@@ -1,6 +1,6 @@
 # PCDS Enhanced
 
-[English](README.md) · **Deutsch** · [Vorschau für 2.208](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1)
+[English](README.md) · **Deutsch** · [Vorschau für 2.208](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) · [Testberichte und Fragen](https://github.com/t8ls/pcds-enhanced/issues/9)
 
 Ein Community-Fork von [Planet Crafter Dedicated Server (PCDS)](https://github.com/perara/planet-crafter-dedicated-server) für eine gemeinsame Welt, die erreichbar bleibt, wenn der ursprüngliche Host das Spiel schließt. Die Beta zielt auf **The Planet Crafter 2.208** (Steam-Build **27285103**). Mitspieler nutzen den **unveränderten Steam-Client**.
 
