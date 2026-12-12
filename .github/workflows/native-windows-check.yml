@@ -19,6 +19,14 @@ jobs:
           persist-credentials: false
       - name: Install pinned Rust toolchain on runner
         run: rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal
+      - name: Verify the native replacement primitive with a held Windows file
+        shell: pwsh
+        run: |
+          $bin = Join-Path $env:RUNNER_TEMP 'pcds-save-test.exe'
+          rustc --edition 2024 --test --target x86_64-pc-windows-msvc server/src/util_windows_fs.rs -o $bin
+          if ($LASTEXITCODE -ne 0) { throw 'Save primitive failed to link' }
+          & $bin --exact tests::a_reader_denying_delete_does_not_destroy_the_last_good_save
+          if ($LASTEXITCODE -ne 0) { throw 'Locked-save regression failed' }
       - name: Compile native target without compatibility overrides
         working-directory: server
         run: cargo build --locked --release --target x86_64-pc-windows-msvc

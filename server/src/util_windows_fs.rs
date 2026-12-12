@@ -64,3 +64,33 @@ pub fn replace_file(path: &Path, bytes: &[u8], _unix_mode: u32) -> Result<(), St
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Seek, SeekFrom};
+
+    #[test]
+    fn a_reader_denying_delete_does_not_destroy_the_last_good_save() {
+        let dir = std::env::temp_dir().join(format!("pcds-save-test-{}-{:?} ä", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("world.json");
+        let before = b"{\"save\":\"old\"}\n";
+        let after = b"{\"save\":\"new\"}\n";
+        replace_file(&path, before, 0).unwrap();
+        // FILE_SHARE_READ | FILE_SHARE_WRITE, deliberately no FILE_SHARE_DELETE.
+        let mut reader = OpenOptions::new().read(true).share_mode(3).open(&path).unwrap();
+        let error = replace_file(&path, after, 0).unwrap_err();
+        assert!(error.contains("world.json"), "{error}");
+        let mut held = Vec::new();
+        reader.seek(SeekFrom::Start(0)).unwrap();
+        reader.read_to_end(&mut held).unwrap();
+        assert_eq!(held, before);
+        assert_eq!(fs::read(&path).unwrap(), before);
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        drop(reader);
+        replace_file(&path, after, 0).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), after);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}
