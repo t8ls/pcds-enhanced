@@ -538,6 +538,12 @@ impl Game {
             return;
         }
         self.player_left(&c);
+        // Persist the just-disconnected player's state on the transition into an idle pause.
+        // Loading clients don't keep the simulation running and don't trigger redundant saves.
+        if self.rules.world.pause_when_empty && c.ready.is_some()
+            && !self.clients.values().any(|other| other.ready.is_some()) {
+            self.save_requested = true;
+        }
         self.out_to(Target::Except(client), protocol::client_disconnected(client));
         for inventory in self.watchers.keys().copied().collect::<Vec<_>>() {
             self.stop_inventory_watch(inventory, client);
@@ -1661,6 +1667,28 @@ pub mod tests {
         join(&mut g, 1, "Ann");
         approve(&mut g, 2);
         assert_eq!(g.nearest_client([0.0; 3]), 1, "client 2's player still stands at the origin, loading");
+    }
+
+    #[test]
+    fn the_last_ready_player_leaving_requests_one_save_only_in_idle_pause_mode() {
+        let Some(mut g) = test_game(save()) else { return };
+        g.rules.world.pause_when_empty = true;
+        g.rules.save.autosave_minutes = 0;
+        join(&mut g, 1, "Ann");
+        join(&mut g, 2, "Bob");
+        approve(&mut g, 3); // still loading, not PlayerReady
+        g.save_requested = false;
+        g.disconnect(1);
+        assert!(!g.save_requested);
+        g.disconnect(2);
+        assert!(std::mem::take(&mut g.save_requested));
+        assert!(g.snapshot().to_text().contains("Bob"), "capture the departing player's state");
+        g.disconnect(3);
+        assert!(!g.save_requested);
+        join(&mut g, 4, "Ann");
+        g.rules.world.pause_when_empty = false;
+        g.disconnect(4);
+        assert!(!g.save_requested, "continuous mode keeps its normal save interval");
     }
 
     #[test]

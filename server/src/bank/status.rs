@@ -121,6 +121,10 @@ struct UnitValue {
 struct World<'a> {
     seed: &'a Value,
     settings: &'a Value,
+    #[serde(rename = "saveAndPauseWhenEmpty")]
+    save_and_pause_when_empty: bool,
+    #[serde(rename = "pausedForEmpty")]
+    paused_for_empty: bool,
 }
 
 #[derive(Serialize)]
@@ -190,7 +194,12 @@ pub(super) fn build<'a>(game: &'a Game, ctx: &Ctx<'a>, now: Instant) -> Status<'
         access: &game.access.lists,
         server_version: env!("CARGO_PKG_VERSION"),
         tables: tables_status(game, ctx),
-        world: World { seed: &game.save.settings["worldSeed"], settings: &game.save.settings },
+        world: World {
+            seed: &game.save.settings["worldSeed"],
+            settings: &game.save.settings,
+            save_and_pause_when_empty: game.rules.world.pause_when_empty,
+            paused_for_empty: game.rules.world.pause_when_empty && !game.clients.values().any(|c| c.ready.is_some()),
+        },
         objects: Objects { world: game.wos.len(), network: game.net.objects.len(), inventories: game.inventories.len() },
         held: game.held,
         drones: crate::logistics::control_status(game),
@@ -335,7 +344,9 @@ mod tests {
             "access": game.access.lists,
             "serverVersion": env!("CARGO_PKG_VERSION"),
             "tables": old_tables(game, ctx),
-            "world": {"seed": game.save.settings["worldSeed"], "settings": game.save.settings},
+            "world": {"seed": game.save.settings["worldSeed"], "settings": game.save.settings,
+                "saveAndPauseWhenEmpty": game.rules.world.pause_when_empty,
+                "pausedForEmpty": game.rules.world.pause_when_empty && !game.clients.values().any(|c| c.ready.is_some())},
             "objects": {"world": game.wos.len(), "network": game.net.objects.len(), "inventories": game.inventories.len()},
             "held": game.held,
             "drones": serde_json::to_value(crate::logistics::control_status(game)).unwrap(),
