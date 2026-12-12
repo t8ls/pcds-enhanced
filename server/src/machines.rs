@@ -32,6 +32,9 @@ pub struct Machines {
     list: crate::idmap::IdMap<i32, Machine>,
     /// Inventory -> the machine whose delegates listen to it (inventoryContentModified).
     listening: HashMap<i32, i32>,
+    /// Tree seeder restarts waiting until this frame's inventory replies are queued.
+    #[serde(skip)]
+    tree_seed_changes: indexmap::IndexSet<i32>,
     /// ActionGrabable.grabedEvent: grown item -> (harvesting machine, the item's network object).
     grab: crate::idmap::IdMap<i32, (i32, u64)>,
     /// Net::removed when tick last looked for gone grab items; None: look again (a new item).

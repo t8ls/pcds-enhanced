@@ -321,8 +321,32 @@ pub fn vegetation_inventory_modified(game: &mut Game, wo: i32, added: bool) {
         update_things(game, wo);
     }
     let min_growth = game.ext.machines.list[&wo].vegetation.as_ref().unwrap().min_growth;
-    set_growth(game, wo, if added { min_growth * 100.0 } else { 0.0 }, false);
+    let value = if added { min_growth * 100.0 } else { 0.0 };
+    if game.data.groups[game.wos[&wo].group].id.starts_with("TreeSpreader") {
+        // The inventory code sends the viewer's new seed list and the editor's reply
+        // after running this hook. Restart visuals only after those messages are queued.
+        game.wos.get_mut(&wo).unwrap().growth = value;
+        launch_growing(game, wo);
+        game.ext.machines.tree_seed_changes.insert(wo);
+        return;
+    }
+    set_growth(game, wo, value, false);
     launch_growing(game, wo);
+    send_vegetation_restart(game, wo);
+}
+
+pub(crate) fn flush_tree_seed_changes(game: &mut Game) {
+    for wo in std::mem::take(&mut game.ext.machines.tree_seed_changes) {
+        if let Some((_, value)) = outside_grower_state(game, wo) {
+            if value == 0.0 {
+                reset_current_growth(game, wo, value);
+            }
+            send_vegetation_restart(game, wo);
+        }
+    }
+}
+
+fn send_vegetation_restart(game: &mut Game, wo: i32) {
     let state = game.ext.machines.list[&wo].vegetation.as_ref().unwrap().random.state;
     let value = growth(game, wo);
     if let Some(net) = game.wos.get(&wo).and_then(|w| w.net) {
@@ -670,6 +694,52 @@ mod tests {
         game.time += 5.0;
         crate::machines::tick(&mut game);
         assert_eq!(game.wos[&tube].growth, expected, "no energy, no growth");
+    }
+
+    #[test]
+    fn tree_seed_swap_restarts_visuals_after_inventory_replies() {
+        use crate::net::Target;
+        use crate::testkit::{join, sent};
+        const DIRTY: &str = "InventoriesHandler.DirtyInventoryClientRpc";
+        const ACK: &str = "InventoriesHandler.AddOrRemoveItemClientRpc";
+        const RESTART: &str = "ConstructibleProxy.MachineOutsideGrowerUpdateStartClientRpc";
+        let Some(mut game) = crate::game::test_game(crate::testkit::save()) else { return };
+        join(&mut game, 1, "Ann");
+        join(&mut game, 2, "Bob");
+        let tree = build(&mut game, "TreeSpreader2", [10.0, 5.0, 0.0]);
+        let inv = game.wos[&tree].linked_inventory;
+        game.watchers.entry(inv).or_default().insert(2, 1);
+        let seed_a = game.data.group("Tree0Seed").unwrap();
+        let seed_b = game.data.group("Tree1Seed").unwrap();
+        let (_, old) = game.add_new_item(seed_a, inv, 1);
+        game.wos.get_mut(&tree).unwrap().growth = 100.0;
+        flush_tree_seed_changes(&mut game);
+        game.net.out.clear();
+        game.inventories_rpc(1, "InventoriesHandler.RemoveItemFromInventoryServerRpc", &Args(vec![json!(old), json!(inv), json!(true)]));
+        let new = game.create_world_object(seed_b, 0, true);
+        game.inventories_rpc(1, "InventoriesHandler.AddExistingItemToInventoryServerRpc", &Args(vec![json!(new), json!(inv), json!(true)]));
+        assert_eq!(game.inventories[&inv].items, vec![new]);
+        assert!(sent(&game, RESTART).is_empty(), "not until after the inventory replies");
+        assert!(sent(&game, "GrowthProxy.SetCurrentGrowthClientRpc").is_empty(), "no intermediate zero for a same-frame swap");
+        let dirty = sent(&game, DIRTY);
+        assert!(dirty.iter().any(|m| m.to == Target::Only(2) && m.args[1] == json!(inv) && m.args[3] == json!([new])));
+        assert_eq!(sent(&game, ACK).len(), 2, "the editing player receives both replies");
+        let out_before = game.net.out.len();
+        let (state, value) = outside_grower_state(&game, tree).unwrap();
+        flush_tree_seed_changes(&mut game);
+        let restart = sent(&game, RESTART);
+        assert_eq!(restart.len(), 1);
+        assert_eq!(restart[0].to, Target::All);
+        assert_eq!(restart[0].args, vec![json!(state), json!(value)]);
+        assert_eq!(game.net.out.len(), out_before + 1 + usize::from(value == 0.0));
+        flush_tree_seed_changes(&mut game);
+        assert_eq!(game.net.out.len(), out_before + 1 + usize::from(value == 0.0), "restart is sent once");
+        game.net.out.clear();
+        game.inventories_rpc(1, "InventoriesHandler.RemoveItemFromInventoryServerRpc", &Args(vec![json!(new), json!(inv), json!(true)]));
+        assert!(sent(&game, RESTART).is_empty());
+        flush_tree_seed_changes(&mut game);
+        assert_eq!(sent(&game, RESTART)[0].args[1], json!(0.0));
+        assert_eq!(sent(&game, "GrowthProxy.SetCurrentGrowthClientRpc")[0].args, vec![json!(0.0)]);
     }
 
     #[test]

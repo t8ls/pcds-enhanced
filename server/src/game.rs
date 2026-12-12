@@ -901,6 +901,7 @@ impl Game {
             if clock.floor() > last.floor() {
                 self.every_second();
             }
+            crate::machines::growers::flush_tree_seed_changes(self);
             self.net.flush();
             return;
         }
@@ -911,7 +912,10 @@ impl Game {
             self.next_time_sync = self.time + 1.0;
             section!("every_second", self.every_second());
         }
-        section!("flush", self.net.flush());
+        section!("flush", {
+            crate::machines::growers::flush_tree_seed_changes(self);
+            self.net.flush();
+        });
     }
 
     /// The new bank of a flip failed and this one goes on: the time it stood since its last tick is
