@@ -224,6 +224,22 @@ impl Ctx {
             }
             let (_, col) = self.collider(c)?;
             let (p, r, s) = self.graph.world(node)?;
+            // Magnetaris has spherical PlasmaVein colliders. Export their world bounds
+            // using the same fallback the ore runtime already uses for non-box shapes.
+            if let unity::Shape::Sphere { center, radius } = col.shape {
+                if !radius.is_finite() || radius <= 0.0 {
+                    return Err(format!("{}: invalid ore vein sphere radius {radius}", self.name(node)));
+                }
+                let (bounds_center, bounds_size) = if col.enabled && active {
+                    let c = crate::geometry::rotate(r, [0, 1, 2].map(|i| center[i] * s[i]));
+                    let extent = radius * s.into_iter().map(f32::abs).fold(0.0, f32::max);
+                    ([0, 1, 2].map(|i| p[i] + c[i]), [2.0 * extent; 3])
+                } else {
+                    (p, [0.0; 3])
+                };
+                colliders.push(json!({"enabled": col.enabled, "boundsCenter": vector(bounds_center), "boundsSize": vector(bounds_size)}));
+                continue;
+            }
             let unity::Shape::Box { center, size } = col.shape else { return Err(format!("{}: ore vein collider class {class}: only boxes are read", self.name(node))) };
             // Collider.bounds: the world AABB; a collider not in the physics scene (disabled or
             // inactive) has none: zero size at its transform.

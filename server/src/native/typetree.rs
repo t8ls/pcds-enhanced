@@ -79,6 +79,24 @@ fn layout_for<'a>(unity_version: &str, layouts: &[(&str, Rows<'a>)], class: &str
 
 /// PlayerSettings.bundleVersion (Application.version).
 pub fn bundle_version(unity_version: &str, data: &[u8]) -> Result<String, String> {
+    // Steam public build 27227092 has a different PlayerSettings layout despite
+    // using the same Unity editor revision. Recognize only the measured serialized
+    // object in this local compatibility port; never guess offsets for other files.
+    const STEAM_27227092_SETTINGS_SHA256: [u8; 32] = [
+        0x56, 0xbf, 0x5d, 0x1f, 0xcb, 0xa4, 0xf7, 0x4f,
+        0xa3, 0xd6, 0xaf, 0x0a, 0x36, 0x7e, 0x22, 0x11,
+        0xae, 0x4e, 0x47, 0x5a, 0xa6, 0x25, 0x1c, 0xe7,
+        0x30, 0x8e, 0xf2, 0xc8, 0x97, 0x26, 0x65, 0xf5,
+    ];
+    if unity_version == "6000.3.27f2"
+        && data.len() == 904
+        && ring::digest::digest(&ring::digest::SHA256, data).as_ref() == STEAM_27227092_SETTINGS_SHA256
+    {
+        return Reader::new(&data[644..656])
+            .string()
+            .filter(|s| s == "2.206")
+            .ok_or_else(|| "unexpected bundleVersion for Steam build 27227092".into());
+    }
     let rows = layout_for(unity_version, &[("6000.3", PLAYER_SETTINGS_6000_3)], "PlayerSettings")?;
     let fields = fields(rows, data, false).map_err(|e| format!("PlayerSettings is not Unity {unity_version}'s: {e}"))?;
     let range = fields.iter().find(|(n, _)| *n == "bundleVersion").map(|(_, r)| r.clone()).ok_or("PlayerSettings has no bundleVersion")?;

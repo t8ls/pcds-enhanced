@@ -17,7 +17,7 @@ use super::unity::{self, Data, Id};
 /// tables of its own format (main.rs), and `pcds update` reads them again with the active
 /// bank's program when the format differs. 4: scenes/<planet>.json for the DLC planets too, and
 /// the "toxicAreas" section (Toxicity's).
-pub const TABLES_FORMAT: u32 = 4;
+pub const TABLES_FORMAT: u32 = 5;
 
 /// GameData.MaxDepth.
 const MAX_DEPTH: usize = 6;
@@ -190,7 +190,24 @@ impl Ctx {
                     };
                     self.groups.push((gid, prefab));
                 }
-                let fields = Value::Object(self.fields(f, &b.fields, 0).map_err(|e| format!("{}:{}: {e}", b.class, b.name))?);
+                let mut fields = self.fields(f, &b.fields, 0).map_err(|e| format!("{}:{}: {e}", b.class, b.name))?;
+                if b.class == "AnimalList" && b.name == "AnimalList" {
+                    let Some(Raw::List(animals)) = super::netdata::field(&b.fields, "animals") else { return Err("AnimalList.animals is not a list".into()) };
+                    let mut hashes = Map::new();
+                    for entry in animals {
+                        let Raw::Fields(_, animal) = entry else { return Err("AnimalList entry is not a struct".into()) };
+                        let Some(Raw::Ref(ptr, _)) = super::netdata::field(animal, "prefab") else { return Err("AnimalList entry has no prefab reference".into()) };
+                        let root = self.data.resolve(f, *ptr)?.ok_or("AnimalList prefab is null")?;
+                        let name = self.game_object_name(root)?;
+                        let hash = self.prefab_hash(root)?.ok_or_else(|| format!("{name}: no NetworkObject on animal prefab"))?;
+                        let number = u32::from_str_radix(&hash, 16).map_err(|e| format!("{name}: invalid animal prefab hash: {e}"))?;
+                        if number == 0 || hashes.insert(name.clone(), json!(number)).is_some_and(|prior| prior != json!(number)) {
+                            return Err(format!("{name}: zero or conflicting animal prefab hash"));
+                        }
+                    }
+                    fields.insert("networkPrefabHashes".into(), Value::Object(hashes));
+                }
+                let fields = Value::Object(fields);
                 found.push((format!("{}:{}", b.class, b.name), b.name, fields));
             }
         }

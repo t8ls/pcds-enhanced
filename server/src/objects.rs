@@ -132,6 +132,10 @@ impl Game {
     /// The server part of CreateAndInstantiateWorldObjectServerRpc: a new world object of the
     /// group at a place, spawned; returns its id and network object.
     pub fn create_and_instantiate(&mut self, group: usize, position: [f32; 3], rotation: [f32; 4], disolve: bool, save: bool, icon: bool) -> (i32, u64) {
+        self.create_and_instantiate_collecting_panels(group, position, rotation, disolve, save, icon, None)
+    }
+
+    fn create_and_instantiate_collecting_panels(&mut self, group: usize, position: [f32; 3], rotation: [f32; 4], disolve: bool, save: bool, icon: bool, refund: Option<&mut Vec<usize>>) -> (i32, u64) {
         let id = self.new_world_object_id();
         self.create_world_object(group, id, save);
         let planet = self.planet_hash();
@@ -140,7 +144,7 @@ impl Game {
         w.rotation = rotation;
         w.planet = planet;
         let owner = if self.data.groups[group].usable_type() == "Buildable" { self.nearest_client(position) } else { 0 };
-        let net = self.instantiate(id, false, owner).unwrap_or(0);
+        let net = self.instantiate_collecting_panels(id, false, owner, refund).unwrap_or(0);
         let has_base = net != 0 && (self.net.behaviour_index(net, "ConstructibleProxy").is_some() || self.net.behaviour_index(net, "GroupNetworkContainer").is_some());
         if has_base {
             if disolve {
@@ -157,6 +161,10 @@ impl Game {
     /// InstantiateWorldObject: the world object's network object, with its variables from
     /// the world object, its inventories, and its spawn for everyone.
     pub fn instantiate(&mut self, id: i32, from_db: bool, owner: u64) -> Option<u64> {
+        self.instantiate_collecting_panels(id, from_db, owner, None)
+    }
+
+    fn instantiate_collecting_panels(&mut self, id: i32, from_db: bool, owner: u64, refund: Option<&mut Vec<usize>>) -> Option<u64> {
         // Already in the world: a second network object would duplicate it.
         if let Some(net) = self.wos.get(&id)?.net.filter(|n| self.net.objects.contains_key(n)) {
             return Some(net);
@@ -229,7 +237,7 @@ impl Game {
             }
         }
         if constructible && !from_db {
-            crate::panels::change_contiguous_panels(self, &mut o);
+            crate::panels::change_contiguous_panels(self, &mut o, refund);
         }
         let keep_server_ownership = !own_prefab && crate::objects::container_keeps_server_ownership(self, group);
         // SpawnWithOwnership, then DontDestroyWithOwner: the spawn message goes out without the flag,
@@ -438,16 +446,18 @@ impl Game {
                 items.push(b);
             }
         }
+        self.return_materials(items, player_inventory, drop, client);
+    }
+
+    pub(crate) fn return_materials(&mut self, items: Vec<i32>, player_inventory: i32, drop: [f32; 3], client: u64) {
         let (mut dropped, mut stored) = (Vec::new(), Vec::new());
         for item in items {
             let hash = self.data.groups[self.wos[&item].group].hash;
-            let full = self.inventories.get(&player_inventory).is_none_or(|i| i.is_full());
-            if player_inventory == -1 || full {
+            // Try real admission, not merely capacity. With no room, leave normal pickup items.
+            if player_inventory == -1 || !self.add_existing_item(item, player_inventory, true, 0) {
                 self.drop_on_floor(item, [drop[0], drop[1] + 1.0, drop[2]], [0.0, 0.0, 0.0, 1.0], 0.0, true, true, 0, 0.0, false, client);
                 dropped.push(hash);
             } else {
-                // AddItemToInventory from the server: the change goes to every watcher.
-                self.add_existing_item(item, player_inventory, true, 0);
                 stored.push(hash);
             }
         }
@@ -547,9 +557,23 @@ impl Game {
                     self.net.rpc_scene(me, "WorldObjectsHandler.CreateAndInstantiateWorldObjectClientRpc", &[json!(0)]);
                     return true;
                 };
-                let (id, net) = self.create_and_instantiate(group, position, rotation, disolve, save, icon);
+                self.ext.docking_receipts.retain(|c, r| *c != client && r.expires >= self.time && self.clients.contains_key(c));
+                let backpack = self.clients.get(&client).and_then(|c| c.ready.as_ref()).map(|r| r.inventory);
+                let mut refund = Vec::new();
+                let eligible = save && backpack.is_some() && self.data.groups[group].constructible &&
+                    !self.data.groups[group].recipe.is_empty() && !self.ext.creative_mode &&
+                    self.save.settings["freeCraft"].as_bool() != Some(true);
+                let (id, net) = self.create_and_instantiate_collecting_panels(group, position, rotation, disolve, save, icon, eligible.then_some(&mut refund));
                 self.net.rpc_scene(me, "WorldObjectsHandler.CreateAndInstantiateWorldObjectClientRpc", &[json!(net)]);
                 self.over_building_limit(client, id, group);
+                if net != 0 && !refund.is_empty() && self.wos.contains_key(&id) {
+                    if let Some(inventory) = backpack {
+                        self.ext.docking_receipts.insert(client, crate::panels::DockingReceipt {
+                            building: id, inventory, expires: self.time + 10.0,
+                            recipe: { let mut r = self.data.groups[group].recipe.clone(); r.sort_unstable(); r }, refund,
+                        });
+                    }
+                }
             }
             "WorldObjectsHandler.CreateAndDropOnFloorServerRpc" => {
                 if let Some(group) = self.data.group_by_hash(a.i(0)) {

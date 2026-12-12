@@ -38,8 +38,23 @@ impl Game {
 
     /// Inventory.AddItem.
     pub fn inventory_add(&mut self, inventory: i32, wo: i32, reset_position: bool) -> bool {
+        self.inventory_add_impl(inventory, wo, reset_position, true)
+    }
+
+    /// The machine's own freshly spawned plant isn't player input. Still enforce capacity and
+    /// ownership; only the prefab's input-category check is bypassed.
+    pub(crate) fn inventory_add_generated_crop(&mut self, inventory: i32, wo: i32) -> bool {
+        if self.is_held(wo) || !self.wos.contains_key(&wo) || !self.inventory_add_impl(inventory, wo, false, false) {
+            return false;
+        }
+        self.propagate(inventory, wo, true);
+        self.dirty_inventory(inventory, 0, false);
+        true
+    }
+
+    fn inventory_add_impl(&mut self, inventory: i32, wo: i32, reset_position: bool, check_filter: bool) -> bool {
         let Some(inv) = self.inventories.get(&inventory) else { return false };
-        if !self.is_authorized(inv, wo) || inv.is_full() {
+        if (check_filter && !self.is_authorized(inv, wo)) || inv.is_full() {
             return false;
         }
         if inv.is_dna {
@@ -597,6 +612,7 @@ impl Game {
             "InventoriesHandler.RemoveItemsFromInventoryServerRpc" => {
                 let (hashes, inv, destroy) = (a.ints(0).unwrap_or_default(), a.i(1), a.b(2));
                 let ok = self.inventories.contains_key(&inv);
+                let mut consumed = None;
                 if ok {
                     let groups: Vec<usize> = hashes.iter().filter_map(|h| self.data.group_by_hash(*h)).collect();
                     let removed = self.remove_items_of_groups(inv, &groups);
@@ -604,11 +620,19 @@ impl Game {
                         self.propagate(inv, *wo, false);
                     }
                     if destroy {
+                        if self.ext.docking_receipts.contains_key(&client) && groups.len() == hashes.len() {
+                            consumed = Some((groups, removed.iter().filter_map(|wo| self.wos.get(wo).map(|w| w.group)).collect::<Vec<_>>()));
+                        }
                         self.destroy_world_objects(&removed, false);
                     }
                     self.dirty_inventory(inv, client, false);
                 }
                 self.add_or_remove_result(client, ok);
+                if let Some((mut groups, mut removed)) = consumed {
+                    groups.sort_unstable();
+                    removed.sort_unstable();
+                    crate::panels::complete_paid_docking(self, client, inv, &groups, &removed);
+                }
             }
             "InventoriesHandler.RemoveWorldObjectsFromInventoryServerRpc" => {
                 let (ids, inv, destroy) = (a.ints(0).unwrap_or_default(), a.i(1), a.b(2));
@@ -794,6 +818,47 @@ mod tests {
     use super::*;
     use crate::testkit::*;
     use serde_json::Value;
+
+    #[test]
+    fn synth_bulk_transfer_keeps_algae_and_uses_the_right_filter_per_inventory() {
+        let Some((mut g, _)) = world() else { return };
+        let Some(group) = g.data.group("GeneticSynthetizer1") else { return };
+        let (machine, _) = g.create_and_instantiate(group, [565.0, 3.0, 500.0], [0.0, 0.0, 0.0, 1.0], false, true, false);
+        let primary = g.wos[&machine].linked_inventory;
+        let secondary = g.wos[&machine].secondary_inventories[0];
+        let bag = g.create_inventory(30, 0, 0, &[], &[]);
+        let algae = give(&mut g, "Algae1Seed", bag);
+        let trait_item = give(&mut g, "GeneticTrait", bag);
+        let sequence = give(&mut g, "DNASequence", bag);
+        g.net.out.clear();
+        send_scene(&mut g, 1, "InventoriesHandler.TransferAllItemsServerRpc", &[json!(bag), json!(secondary)]);
+        assert!(result(&mut g));
+        assert_eq!(g.inventories[&secondary].items, vec![trait_item]);
+        assert_eq!(g.inventories[&bag].items, vec![algae, sequence]);
+        assert_eq!(g.holder(algae), Some(bag));
+        send_scene(&mut g, 1, "InventoriesHandler.TransferAllItemsServerRpc", &[json!(bag), json!(primary)]);
+        assert!(result(&mut g));
+        assert_eq!(g.inventories[&primary].items, vec![sequence]);
+        assert_eq!(g.inventories[&bag].items, vec![algae]);
+
+        // A pre-fix save may contain an incorrectly admitted item. Keep it on load, and
+        // permit recovery to an ordinary inventory. The fix is an admission rule, not cleanup.
+        assert!(g.inventory_remove(bag, algae));
+        g.inventories.get_mut(&secondary).unwrap().items.push(algae);
+        let mut g = reload(&mut g);
+        join(&mut g, 1, "Ann");
+        assert_eq!(g.holder(algae), Some(secondary));
+        assert_eq!(g.inventories[&secondary].items, vec![trait_item, algae]);
+        let another = give(&mut g, "Algae1Seed", bag);
+        g.net.out.clear();
+        send_scene(&mut g, 1, "InventoriesHandler.TransferAllItemsServerRpc", &[json!(bag), json!(secondary)]);
+        assert!(!result(&mut g));
+        assert_eq!(g.holder(another), Some(bag));
+        send_scene(&mut g, 1, "InventoriesHandler.TransferItemServerRpc", &[json!(secondary), json!(bag), json!(algae)]);
+        assert!(result(&mut g));
+        assert_eq!(g.holder(algae), Some(bag));
+        assert_eq!(g.inventories[&secondary].items, vec![trait_item]);
+    }
 
     #[test]
     fn items_with_and_without_traits_sort_as_the_games_sort_does() {

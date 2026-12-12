@@ -786,17 +786,36 @@ impl Game {
     // ponytail: the server keeps no animator, so a late joiner gets the spawn-time parameters
     // until the owner's next change; keep the last ParametersUpdate per object if that shows.
     pub(crate) fn animator_relay(&mut self, client: u64, object: u64, behaviour: u16, method: u32, body: &[u8]) -> bool {
-        let Some(name) = self.net.spec.get(method).map(|r| r.name.clone()) else { return false };
-        let Some(client_rpc) = name.strip_prefix("NetworkAnimator.").and_then(|m| m.strip_suffix("ServerRpc")).map(|m| format!("NetworkAnimator.{m}ClientRpc")) else { return false };
-        let Some(hash) = self.net.spec.hash(&client_rpc) else {
+        let Some(name) = self.net.spec.get(method).map(|r| r.name.as_str()) else { return false };
+        let (client_rpc, modern) = match name {
+            "NetworkAnimator.SendServerAnimStateRpc" => ("NetworkAnimator.SendClientAnimStateRpc", true),
+            "NetworkAnimator.SendServerParametersUpdateRpc" => ("NetworkAnimator.SendClientParametersUpdateRpc", true),
+            "NetworkAnimator.SendServerAnimTriggerRpc" => ("NetworkAnimator.SendClientAnimTriggerRpc", true),
+            "NetworkAnimator.SendAnimStateServerRpc" => ("NetworkAnimator.SendAnimStateClientRpc", false),
+            "NetworkAnimator.SendParametersUpdateServerRpc" => ("NetworkAnimator.SendParametersUpdateClientRpc", false),
+            "NetworkAnimator.SendAnimTriggerServerRpc" => ("NetworkAnimator.SendAnimTriggerClientRpc", false),
+            _ => return false,
+        };
+        let Some(hash) = self.net.spec.hash(client_rpc) else {
             warn!("rpc {name}: no {client_rpc} to pass it on");
             return true;
         };
-        if self.net.objects.get(&object).is_some_and(|o| o.owner == client) && body.len() <= MAX_ANIMATOR_MESSAGE {
-            let mut w = Writer::new();
-            w.packed_u64(object).packed_u16(behaviour).packed_u32(hash).bytes(body);
-            self.out_to(Target::Except(client), (protocol::CLIENT_RPC, w.0));
+        if !self.net.objects.get(&object).is_some_and(|o| {
+            o.owner == client && (!modern || o.behaviours().any(|b| {
+                b.index == behaviour && (b.class == "ClientNetworkAnimator" || b.class == "NetworkAnimator")
+            }))
+        }) || body.is_empty() || body.len() > MAX_ANIMATOR_MESSAGE {
+            return true;
         }
+        let mut w = Writer::new();
+        // 2.206 Netcode uses the universal RpcMessage, including the forwarding
+        // server's sender ID. The older ClientRpcMessage does not have that field.
+        if modern {
+            w.packed_u64(0);
+        }
+        w.packed_u64(object).packed_u16(behaviour).packed_u32(hash).bytes(body);
+        let kind = if modern { protocol::RPC } else { protocol::CLIENT_RPC };
+        self.out_to(Target::Except(client), (kind, w.0));
         true
     }
 
@@ -1202,6 +1221,42 @@ pub mod tests {
             let mut want = Writer::new();
             want.packed_u64(ann).packed_u16(7).packed_u32(g.net.spec.hash(client).unwrap()).bytes(&[9, 9]);
             assert_eq!(g.net.out.iter().filter(|m| m.1 == protocol::CLIENT_RPC).map(|m| (m.0, m.2.clone())).collect::<Vec<_>>(), vec![(Target::Except(1), want.0)], "{server}");
+        }
+    }
+
+    #[test]
+    fn current_bred_animal_animator_relays_only_from_the_owner_to_observers() {
+        let Some((mut g, _)) = crate::testkit::world() else { return };
+        let pairs = [
+            ("NetworkAnimator.SendServerAnimStateRpc", "NetworkAnimator.SendClientAnimStateRpc"),
+            ("NetworkAnimator.SendServerParametersUpdateRpc", "NetworkAnimator.SendClientParametersUpdateRpc"),
+            ("NetworkAnimator.SendServerAnimTriggerRpc", "NetworkAnimator.SendClientAnimTriggerRpc"),
+        ];
+        if g.net.spec.hash(pairs[0].0).is_none() {
+            assert_ne!(g.net_data.game_version, "2.206", "the current game tables must declare modern animator methods");
+            return;
+        }
+        join(&mut g, 2, "Bob");
+        let d = crate::data::BehaviourDef { class: "ClientNetworkAnimator".into(), behaviour_id: 2, vars: vec![] };
+        let layout = crate::gamedata::Layout::new(1, 0, &[d], vec![], None);
+        let mut animal = crate::net::NetObj::from_layout(&layout);
+        animal.owner = 1;
+        let object = g.net.spawn(animal);
+        let payload = &[4, 3, 2, 1];
+        for (incoming, outgoing) in pairs {
+            let from = g.net.spec.hash(incoming).unwrap();
+            let to = g.net.spec.hash(outgoing).unwrap();
+            for (sender, behaviour, expected) in [(1, 2, true), (2, 2, false), (1, 1, false)] {
+                g.net.out.clear();
+                assert!(g.animator_relay(sender, object, behaviour, from, payload));
+                let forwarded = g.net.out.iter().filter(|m| m.1 == protocol::RPC).collect::<Vec<_>>();
+                assert_eq!(forwarded.len(), usize::from(expected));
+                if expected {
+                    let mut w = Writer::new();
+                    w.packed_u64(0).packed_u64(object).packed_u16(2).packed_u32(to).bytes(payload);
+                    assert_eq!((forwarded[0].0, &forwarded[0].2), (Target::Except(1), &w.0), "{incoming}");
+                }
+            }
         }
     }
 

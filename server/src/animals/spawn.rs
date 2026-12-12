@@ -194,6 +194,16 @@ fn component<'a>(game: &'a Game, group: usize, ty: &str) -> Option<&'a Doc> {
     game.data.prefab_components(&game.data.groups[group].id, ty).into_iter().next()
 }
 
+/// Prefer hashes extracted from the installed game. Old fixtures do not carry the new map.
+pub(crate) fn prefab_hash(data: &crate::gamedata::GameData, name: &str) -> Option<u32> {
+    let list = data.asset("AnimalList:AnimalList")?;
+    let hashes = &list["networkPrefabHashes"];
+    if hashes.is_null() {
+        return PREFABS.iter().find(|p| p.0 == name).map(|p| p.1);
+    }
+    hashes[name].as_u64().and_then(|h| u32::try_from(h).ok()).filter(|h| *h != 0)
+}
+
 /// AnimalList: (species id, prefab name).
 pub(crate) fn animal_list(data: &crate::gamedata::GameData) -> Vec<(i32, String)> {
     let list = data.asset("AnimalList:AnimalList").and_then(|a| a["animals"].as_array()).unwrap_or_default();
@@ -491,7 +501,7 @@ fn animal_layout(hash: u32, tick: i32) -> Layout {
 fn spawn_animal(game: &mut Game, key: i32, sequence: i32, owner: u64, random_position: bool) {
     let species = sequence_trait(game, sequence, SPECIES).0;
     let Some(prefab) = animal_list(&game.data).into_iter().find(|a| a.0 == species).map(|a| a.1) else { return };
-    let Some(hash) = PREFABS.iter().find(|p| p.0 == prefab).map(|p| p.1) else { return };
+    let Some(hash) = prefab_hash(&game.data, &prefab) else { return };
     let sp = &game.ext.animals.spawn.spawners[&key];
     let (position, params) = (sp.position, sp.params.clone());
     let first_owner = match sp.spawned.first() {

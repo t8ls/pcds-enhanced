@@ -44,13 +44,11 @@ pub fn check(data: &GameData, spec: &Spec) -> Result<(), String> {
             missing.push(format!("rocket platform class {class}"));
         }
     }
-    // The animals' network prefab hashes are not in the tables: each animal the tables list
-    // needs one in animals/spawn.rs.
+    // Every species listed by the installed game needs a real network prefab hash.
     if data.asset("AnimalList:AnimalList").is_none() {
         missing.push("asset AnimalList:AnimalList".into());
     }
-    let hashes = crate::animals::spawn::PREFABS;
-    missing.extend(crate::animals::spawn::animal_list(data).into_iter().filter(|(_, prefab)| !hashes.iter().any(|h| h.0 == prefab)).map(|(_, prefab)| format!("prefab hash of animal {prefab}")));
+    missing.extend(crate::animals::spawn::animal_list(data).into_iter().filter(|(_, prefab)| crate::animals::spawn::prefab_hash(data, prefab).is_none()).map(|(_, prefab)| format!("prefab hash of animal {prefab}")));
     if missing.is_empty() {
         return Ok(());
     }

@@ -147,12 +147,56 @@ fn contiguous(game: &Game, panels: &[WorldPanel], i: usize) -> Option<usize> {
         .map(|(_, j)| j)
 }
 
+/// A short-lived receipt candidate for the building just placed by this player.
+#[derive(Debug)]
+pub struct DockingReceipt {
+    pub building: i32,
+    pub inventory: i32,
+    pub expires: crate::clock::GameTime,
+    pub recipe: Vec<usize>,
+    pub refund: Vec<usize>,
+}
+
+pub fn complete_paid_docking(game: &mut Game, client: u64, inventory: i32, requested: &[usize], removed: &[usize]) {
+    let Some(r) = game.ext.docking_receipts.get(&client) else { return };
+    if r.inventory != inventory || r.expires < game.time || r.recipe != requested {
+        return;
+    }
+    let r = game.ext.docking_receipts.remove(&client).unwrap();
+    // The full transaction has to have removed the right materials, not just received a request.
+    if r.recipe != removed || game.save.settings["freeCraft"].as_bool() == Some(true) || game.ext.creative_mode {
+        return;
+    }
+    let Some(w) = game.wos.get(&r.building) else { return };
+    if !w.is_placed() || w.planet_hash() != game.planet_hash() {
+        return;
+    }
+    let pos = w.position;
+    let items = r.refund.into_iter().map(|g| game.create_world_object(g, 0, true)).collect();
+    game.return_materials(items, inventory, pos, client);
+}
+
+/// A default panel is part of the module recipe and gets no separate refund.
+fn customized_refundable_panel(game: &Game, object: u64, index: u16, current: i32) -> Option<usize> {
+    if !matches!(SUB_TYPES.get(current as usize), Some(&"WallGlass" | &"WallDoor")) {
+        return None;
+    }
+    let w = game.net.objects.get(&object)?.wo.and_then(|id| game.wos.get(&id))?;
+    if !w.is_placed() || !game.data.groups[w.group].constructible || w.dont_save || crate::model::is_from_scene(w.id) {
+        return None;
+    }
+    let default = game.data.layouts.get(&game.data.groups[w.group].id)?;
+    let default = NetObj::from_layout(&default.layout(game.tick_number()));
+    let initial = default.behaviours().find(|b| b.index == index && b.class == "Panel").map(sub_type)?;
+    (initial != current).then(|| panel_group(game, current)).flatten()
+}
+
 /// WorldObjectsHandler.ChangeContingousPanels for a building being placed (`o`, not spawned
 /// yet): Panel.ChangePanelAndContigousPanel turns each of its walls that meets a neighbour's
 /// wall, and that wall, into a corridor. The neighbour changes at once; the new building's own
 /// walls change as it spawns (Panel.ChangePanel before OnNetworkSpawn), so the host's spawn
 /// message already shows them open.
-pub fn change_contiguous_panels(game: &mut Game, o: &mut NetObj) {
+pub fn change_contiguous_panels(game: &mut Game, o: &mut NetObj, mut refund: Option<&mut Vec<usize>>) {
     let Some(planet) = o.wo.and_then(|w| game.wos.get(&w)).map(|w| w.planet_hash()) else { return };
     // Only walls join their neighbours: without one there is nothing to look for.
     if !panels_of(game, o).iter().any(|p| p.data["panelType"] == "Wall") {
@@ -172,12 +216,19 @@ pub fn change_contiguous_panels(game: &mut Game, o: &mut NetObj) {
                 if n >= first {
                     own.push(panels[n].index);
                 } else {
-                    neighbours.push((panels[n].object, panels[n].index));
+                    neighbours.push((panels[n].object, panels[n].index, panels[n].sub_type));
                 }
             }
         }
     }
-    for (object, index) in neighbours {
+    neighbours.sort_unstable();
+    neighbours.dedup_by_key(|p| (p.0, p.1));
+    for (object, index, before) in neighbours {
+        if let Some(refund) = refund.as_deref_mut() {
+            if let Some(g) = customized_refundable_panel(game, object, index, before) {
+                refund.extend(game.data.groups[g].recipe.iter().copied());
+            }
+        }
         change_panel(game, object, index, WALL_CORRIDOR, true, false);
     }
     // ChangePanelServerRpc on the new building, refreshing its panels' ids.
@@ -238,6 +289,89 @@ mod tests {
         let w = g.wos.get_mut(&id).unwrap();
         (w.position, w.rotation, w.planet) = (position, crate::geometry::from_euler_y(yaw), planet);
         (id, g.instantiate(id, false, 0).unwrap())
+    }
+
+    #[test]
+    fn docking_refunds_only_the_displaced_panel_after_the_builders_payment() {
+        use crate::testkit::{backpack, give, join, send_scene};
+        use serde_json::json;
+        let Some(mut g) = test_game(save()) else { return };
+        assert!(!g.data.panels.is_null());
+        join(&mut g, 1, "Ann");
+        join(&mut g, 2, "Bob");
+        let (bag, _) = backpack(&g, 1);
+        let (other, _) = backpack(&g, 2);
+        let pod = g.data.group("pod").unwrap();
+        let mut recipe = g.data.groups[pod].recipe.clone();
+        recipe.sort_unstable();
+        let pay: Vec<_> = recipe.iter().map(|&i| g.data.groups[i].hash).collect();
+        for (case, panel, x) in [(0, 3, 600.0), (1, 4, 800.0)] {
+            let (a, net) = place(&mut g, [x, 10.0, 500.0], 0.0);
+            let wall = g.net.objects[&net].behaviours().filter(|b| b.class == "Panel").nth(3).unwrap().index;
+            super::change_panel(&mut g, net, wall, panel, true, false);
+            let want = g.data.groups[super::panel_group(&g, panel).unwrap()].recipe.clone();
+            assert!(!want.is_empty(), "the test needs a paid door/window");
+            let mut pay_items = Vec::new();
+            for inv in [bag, other] {
+                for &i in &recipe {
+                    let k = g.data.groups[i].id.clone();
+                    let item = give(&mut g, &k, inv);
+                    if inv == bag { pay_items.push(item); }
+                }
+            }
+            let before = g.inventories[&bag].items.clone();
+            let position = [x - 8.0, 10.0, 500.0];
+            let construct = [json!(g.data.groups[pod].hash), json!(position), json!([0.0,0.0,0.0,1.0]), json!(false), json!(true), json!(true), json!(false)];
+            send_scene(&mut g, 1, "WorldObjectsHandler.CreateAndInstantiateWorldObjectServerRpc", &construct);
+            assert_eq!(g.wos[&a].panels.as_ref().unwrap()[3], super::WALL_CORRIDOR);
+            assert_eq!(g.inventories[&bag].items, before, "no early award");
+            assert!(g.ext.docking_receipts.contains_key(&1));
+            send_scene(&mut g, 2, "InventoriesHandler.RemoveItemsFromInventoryServerRpc", &[json!(pay), json!(other), json!(true)]);
+            assert_eq!(g.inventories[&bag].items, before, "another player's payment cannot cash it");
+            send_scene(&mut g, 1, "InventoriesHandler.RemoveItemsFromInventoryServerRpc", &[json!(pay), json!(bag), json!(true)]);
+            assert!(!g.ext.docking_receipts.contains_key(&1));
+            let actual: Vec<_> = g.inventories[&bag].items.iter().filter(|id| !before.contains(id)).map(|id| g.wos[id].group).collect();
+            assert_eq!(actual, want, "one refund, case {case}");
+            assert!(pay_items.iter().all(|i| !g.wos.contains_key(i)));
+            // A repeated placement at the occupied position returns no new receipt.
+            send_scene(&mut g, 1, "WorldObjectsHandler.CreateAndInstantiateWorldObjectServerRpc", &construct);
+            assert!(!g.ext.docking_receipts.contains_key(&1));
+            let after = g.inventories[&bag].items.len();
+            send_scene(&mut g, 1, "InventoriesHandler.RemoveItemsFromInventoryServerRpc", &[json!(pay), json!(bag), json!(true)]);
+            assert!(g.inventories[&bag].items.len() <= after, "a repeated payment never creates a second refund");
+        }
+    }
+
+    #[test]
+    fn docking_does_not_refund_plain_walls_free_builds_or_incomplete_payment() {
+        use crate::testkit::{backpack, join, send_scene};
+        use serde_json::json;
+        let Some(mut g) = test_game(save()) else { return };
+        assert!(!g.data.panels.is_null());
+        join(&mut g, 1, "Ann");
+        let (bag, _) = backpack(&g, 1);
+        let pod = g.data.group("pod").unwrap();
+        let pay: Vec<_> = g.data.groups[pod].recipe.iter().map(|&i| g.data.groups[i].hash).collect();
+        let before = g.inventories[&bag].items.clone();
+        for (x, free, glass, expects_receipt) in [
+            (600.0, false, false, false), (800.0, true, true, false), (1000.0, false, true, true),
+        ] {
+            g.save.settings["freeCraft"] = json!(free);
+            let (_, net) = place(&mut g, [x, 10.0, 500.0], 0.0);
+            if glass {
+                let wall = g.net.objects[&net].behaviours().filter(|b| b.class == "Panel").nth(3).unwrap().index;
+                super::change_panel(&mut g, net, wall, 3, true, false);
+            }
+            let pod_hash = g.data.groups[pod].hash;
+            send_scene(&mut g, 1, "WorldObjectsHandler.CreateAndInstantiateWorldObjectServerRpc", &[
+                json!(pod_hash), json!([x-8.0,10.0,500.0]), json!([0.0,0.0,0.0,1.0]),
+                json!(false), json!(true), json!(true), json!(false)
+            ]);
+            assert_eq!(g.ext.docking_receipts.contains_key(&1), expects_receipt);
+            send_scene(&mut g, 1, "InventoriesHandler.RemoveItemsFromInventoryServerRpc", &[json!(pay), json!(bag), json!(true)]);
+            assert!(!g.ext.docking_receipts.contains_key(&1));
+            assert!(g.inventories[&bag].items.iter().all(|w| before.contains(w)));
+        }
     }
 
     #[test]

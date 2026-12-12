@@ -61,8 +61,8 @@ pub struct Cold {
     pub trait_value: i32,
     pub hunger: f32,
     pub pet_time: GameTime,
-    pub unit_generation: [f32; 8],
-    pub unit_multiplier: [f32; 8],
+    pub unit_generation: [f32; 9],
+    pub unit_multiplier: [f32; 9],
 }
 
 impl Cold {
@@ -76,8 +76,8 @@ impl Cold {
         trait_value: 0,
         hunger: 0.0,
         pet_time: GameTime::ZERO,
-        unit_generation: [0.0; 8],
-        unit_multiplier: [0.0; 8],
+        unit_generation: [0.0; 9],
+        unit_multiplier: [0.0; 9],
     };
 
     /// Whether every field is what a new world object has, to the last bit.
@@ -199,9 +199,9 @@ struct Flat {
     planet: i32,
     planet_linked: i32,
     #[serde(with = "crate::bincodec::floats")]
-    unit_generation: [f32; 8],
+    unit_generation: [f32; 9],
     #[serde(with = "crate::bincodec::floats")]
-    unit_multiplier: [f32; 8],
+    unit_multiplier: [f32; 9],
     net: Option<u64>,
 }
 
@@ -955,8 +955,8 @@ mod tests {
                 w.from_db = true;
                 w.planet = 9;
                 w.planet_linked = 10;
-                w.unit_generation = [1.0; 8];
-                w.unit_multiplier = [-0.0; 8];
+                w.unit_generation = [1.0; 9];
+                w.unit_multiplier = [-0.0; 9];
                 w.set_net(Some(11));
             }
             let bytes = crate::bincodec::to_vec(&w).unwrap();

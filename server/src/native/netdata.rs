@@ -161,7 +161,18 @@ impl Ctx {
     fn scene_flag(&self, property: &str) -> Result<u16, String> {
         let asm = &self.layouts.asm;
         let t = TypeName { scope: Some("Unity.Netcode.Runtime".into()), namespace: "Unity.Netcode".into(), name: "NetworkObject/SceneObject".into() };
-        let get = asm.def(&t).and_then(|d| d.methods.iter().find(|m| m.name == format!("get_{property}")));
+        let def = asm.def(&t).or_else(|| {
+            asm.def(&TypeName { name: "NetworkObject/SerializedObject".into(), ..t.clone() })
+        }).ok_or("SceneObject/SerializedObject: missing definition")?;
+        // Newer Netcode stores plain bools and serializes them via explicit mask constants.
+        // Do not infer a bit by treating the constant as a shift count.
+        if let Some(raw) = def.fields.iter().find(|f| f.name == format!("k_{property}")).and_then(|f| f.constant) {
+            return u16::try_from(raw)
+                .ok()
+                .filter(|mask| mask.is_power_of_two())
+                .ok_or_else(|| format!("SceneObject.{property}: invalid flag mask ({raw})"));
+        }
+        let get = def.methods.iter().find(|m| m.name == format!("get_{property}"));
         let bit = get.and_then(|m| asm.assembly_of(&t)?.il(m)).and_then(super::netvars::first_int);
         bit.and_then(|b| u32::try_from(b).ok()).and_then(|b| 1u16.checked_shl(b)).ok_or_else(|| format!("SceneObject.{property}: no flag bit of 16 ({bit:?})"))
     }
@@ -170,7 +181,10 @@ impl Ctx {
     fn transform_bit(&self, name: &str) -> Result<u32, String> {
         let asm = &self.layouts.asm;
         let t = TypeName { scope: Some("Unity.Netcode.Runtime".into()), namespace: "Unity.Netcode.Components".into(), name: "NetworkTransform/NetworkTransformState".into() };
-        asm.def(&t).and_then(|d| d.fields.iter().find(|f| f.name == name)?.constant).map(|c| c as u32).ok_or_else(|| format!("NetworkTransformState.{name}: no constant"))
+        let flags = TypeName { name: "NetworkTransform/FlagStates".into(), ..t.clone() };
+        [&t, &flags].into_iter().find_map(|owner| asm.def(owner)?.fields.iter().find(|f| f.name == name)?.constant)
+            .and_then(|c| u32::try_from(c).ok()).filter(|c| c.is_power_of_two())
+            .ok_or_else(|| format!("NetworkTransformState.{name}: no valid flag constant"))
     }
 
     /// NetworkTransform.OnSynchronize's state for a spawn: the flags from the component's

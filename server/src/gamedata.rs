@@ -14,7 +14,7 @@ use crate::data::{stable_hash, BehaviourDef, Compiled, ObjectDef};
 use crate::wire::Writer;
 
 /// DataConfig.WorldUnitType, in the game's order.
-pub const UNIT_TYPES: [&str; 8] = ["Oxygen", "Pressure", "Heat", "Energy", "Plants", "Insects", "Animals", "Purification"];
+pub const UNIT_TYPES: [&str; 9] = ["Oxygen", "Pressure", "Heat", "Energy", "Plants", "Insects", "Animals", "Purification", "MagneticStabilization"];
 
 #[derive(Clone)]
 pub struct Group {
@@ -27,7 +27,7 @@ pub struct Group {
     pub inventory_size: i32,
     pub secondary_inventories: Vec<i32>,
     /// Per unit type: generation (buildings) or multiplier (items).
-    pub units: [f32; 8],
+    pub units: [f32; 9],
     pub has_prefab: bool,
     /// The asset's serialized fields, for everything not lifted into typed fields.
     pub fields: Arc<Doc>,

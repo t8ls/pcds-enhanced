@@ -63,10 +63,17 @@ pub struct Machines {
     /// Counts the machines added and removed (a walk in progress compares it).
     #[serde(skip)]
     structure: u64,
-    /// The authorized and unauthorized item groups of a building's inventory (and whether it is
-    /// equipment), per building group: worked out from the tables once.
+    /// Table-derived rules for each primary or secondary inventory, cached per building group.
     #[serde(skip)]
-    authorized: crate::idmap::FxHashMap<usize, (Vec<usize>, Vec<usize>, bool)>,
+    authorized: crate::idmap::FxHashMap<usize, Vec<InventoryFilter>>,
+}
+
+#[derive(Clone)]
+struct InventoryFilter {
+    secondary: Option<usize>,
+    allowed: Vec<usize>,
+    denied: Vec<usize>,
+    equipment: bool,
 }
 
 impl Machines {
@@ -320,7 +327,7 @@ pub fn census(machines: &Machines) -> String {
 }
 
 /// DataConfig.WorldUnitType names world objects keep generation for.
-const UNITS: [&str; 8] = crate::gamedata::UNIT_TYPES;
+const UNITS: [&str; 9] = crate::gamedata::UNIT_TYPES;
 
 fn unit_name(name: &str) -> Option<&'static str> {
     UNITS.iter().copied().find(|u| *u == name).or(match name {
@@ -382,11 +389,13 @@ fn root(game: &Game, group: usize, ty: &str) -> Option<Doc> {
 pub fn refresh_from_tables(game: &mut Game) {
     let machines: Vec<i32> = game.ext.machines.list.keys().copied().collect();
     game.ext.machines.dues_ok = false;
+    game.ext.machines.authorized.clear();
     // What the tables say is a function of the group: read once for each group of a machine.
     type Roots = [Option<Doc>; 6];
     let mut roots: crate::idmap::FxHashMap<usize, Roots> = Default::default();
     for wo in machines {
         let Some(group) = game.wos.get(&wo).map(|w| w.group) else { continue };
+        apply_inventory_filters(game, wo);
         let [harvestable, vegetation, linked, autocrafter, disintegrator, optimizer] = roots.entry(group).or_insert_with(|| {
             let f = |ty: &str| root(game, group, ty);
             [f("MachineGrowerVegetationHarvestable"), f("MachineGrowerVegetationStatic"), f("MachineGrowerIfLinkedGroup"), f("MachineAutoCrafter"), f("MachineDisintegrator"), f("MachineOptimizer")]
@@ -564,6 +573,7 @@ pub fn rpc(game: &mut Game, client: u64, object: u64, _behaviour: u16, name: &st
 pub fn on_instantiated(game: &mut Game, wo: i32) {
     let Some(w) = game.wos.get(&wo) else { return };
     let (group, linked) = (w.group, w.linked_inventory);
+    apply_inventory_filters(game, wo);
     let mut m = Machine::new();
     // MachineGrowerBase and its subclasses on the root, in component order (growth fuses).
     for ty in game.data.group_prefabs.root_types(&game.data.groups[group].id) {
@@ -615,9 +625,6 @@ pub fn on_instantiated(game: &mut Game, wo: i32) {
     // InventoryAssociated.SetInventory.
     if linked != 0 && game.inventories.contains_key(&linked) {
         m.linked = linked;
-        if let Some(f) = root(game, group, "InventoryAuthorizedGroups") {
-            set_authorized_groups(game, linked, group, &f);
-        }
         if let Some(f) = root(game, group, "MachineGenerator") {
             // TryToCastRay casts only while the machine is active: one on another planet keeps
             // its saved linked groups until a travel brings it in (production::mining_rays).
@@ -909,32 +916,61 @@ fn float_on_water(game: &mut Game, wo: i32) {
 
 // ---- inventory listeners ----------------------------------------------------------------
 
-/// InventoryAssociated.SetInventory: InventoryAuthorizedGroups on the inventory.
-fn set_authorized_groups(game: &mut Game, inventory: i32, group: usize, f: &Doc) {
-    // The same for every building of a group: worked out once (the tables do not change).
-    if !game.ext.machines.authorized.contains_key(&group) {
-        let groups = |categories: &str, sub_categories: &str| -> Vec<usize> {
-            let list = |k: &str| f[k].as_array().into_iter().flatten().filter_map(Doc::as_str).map(str::to_string).collect::<Vec<_>>();
-            let mut out: Vec<usize> = Vec::new();
-            let items = || game.data.groups.iter().enumerate().filter(|(_, g)| !g.constructible);
-            for c in list(categories) {
-                out.extend(items().filter(|(i, g)| g.str("itemCategory") == c && !out.contains(i)).map(|(i, _)| i).collect::<Vec<_>>());
-            }
-            for c in list(sub_categories) {
-                out.extend(items().filter(|(i, g)| g.str("itemSubCategory") == c && !out.contains(i)).map(|(i, _)| i).collect::<Vec<_>>());
-            }
-            out
-        };
-        let authorized = groups("authorizedItemCategories", "authorizedItemSubCategories");
-        let unauthorized = groups("unauthorizedItemCategories", "unauthorizedItemSubCategories");
-        let equipment = authorized.first().is_some_and(|g| game.data.groups[*g].str("itemCategory") == "Equipment");
-        game.ext.machines.authorized.insert(group, (authorized, unauthorized, equipment));
+/// InventoryAssociated.SetInventory: a filter belongs to the inventory proxy on the same
+/// prefab node, not to every inventory on the building. A root-only legacy filter is primary.
+fn apply_inventory_filters(game: &mut Game, wo: i32) {
+    let w = &game.wos[&wo];
+    let group = w.group;
+    if w.linked_inventory == 0 && w.secondary_inventories.is_empty() {
+        return;
     }
-    let (authorized, unauthorized, equipment) = game.ext.machines.authorized[&group].clone();
-    if let Some(inv) = game.inventories.get_mut(&inventory) {
-        inv.authorized = authorized;
-        inv.unauthorized = unauthorized;
-        inv.is_equipment |= equipment;
+    if !game.ext.machines.authorized.contains_key(&group) {
+        let group_id = &game.data.groups[group].id;
+        let mut filters = Vec::new();
+        if game.data.group_prefabs.mentions(group_id, "InventoryAuthorizedGroups") {
+            let entries = game.data.group_prefabs[group_id]["components"].as_array().unwrap_or_default();
+            for entry in entries.iter().filter(|c| c["type"] == "InventoryAuthorizedGroups") {
+                let Some(path) = entry["path"].as_str() else { continue };
+                let index = entries.iter()
+                    .find(|c| c["type"] == "InventoryAssociatedProxy" && c["path"] == path)
+                    .and_then(|c| c["fields"]["_secondaryInventoryIndex"].as_i64());
+                let secondary = match index {
+                    Some(i) if i >= 0 => Some(i as usize),
+                    Some(_) => None,
+                    None if path.is_empty() => None,
+                    None => continue,
+                };
+                let f = &entry["fields"];
+                let groups = |categories: &str, sub_categories: &str| -> Vec<usize> {
+                    let list = |k: &str| f[k].as_array().into_iter().flatten().filter_map(Doc::as_str);
+                    let mut out: Vec<usize> = Vec::new();
+                    let items = || game.data.groups.iter().enumerate().filter(|(_, g)| !g.constructible);
+                    for c in list(categories) {
+                        out.extend(items().filter(|(i, g)| g.str("itemCategory") == c && !out.contains(i)).map(|(i, _)| i).collect::<Vec<_>>());
+                    }
+                    for c in list(sub_categories) {
+                        out.extend(items().filter(|(i, g)| g.str("itemSubCategory") == c && !out.contains(i)).map(|(i, _)| i).collect::<Vec<_>>());
+                    }
+                    out
+                };
+                let allowed = groups("authorizedItemCategories", "authorizedItemSubCategories");
+                let denied = groups("unauthorizedItemCategories", "unauthorizedItemSubCategories");
+                let equipment = allowed.first().is_some_and(|g| game.data.groups[*g].str("itemCategory") == "Equipment");
+                filters.push(InventoryFilter { secondary, allowed, denied, equipment });
+            }
+        }
+        game.ext.machines.authorized.insert(group, filters);
+    }
+    for f in &game.ext.machines.authorized[&group] {
+        let id = match f.secondary {
+            None => w.linked_inventory,
+            Some(i) => w.secondary_inventories.get(i).copied().unwrap_or(0),
+        };
+        if let Some(inv) = game.inventories.get_mut(&id).filter(|_| id != 0) {
+            inv.authorized.clone_from(&f.allowed);
+            inv.unauthorized.clone_from(&f.denied);
+            inv.is_equipment |= f.equipment;
+        }
     }
 }
 

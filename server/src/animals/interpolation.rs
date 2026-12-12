@@ -9,6 +9,14 @@ use crate::clock::GameTime;
 use crate::game::{Args, Game};
 use crate::net::Target;
 
+const INITIAL_POSITION: &str = "SceneInterpolationHandler.SetInitialPositionClientRpc";
+const LEGACY_END: &str = "SceneInterpolationHandler.SetInitialPositionToEndClientRpc";
+
+/// Current vanilla uses 1 as a sentinel for the start and stores all other positions as percent.
+fn saved_position(growth: f32) -> f32 {
+    if growth == 1.0 { 0.0 } else { growth / 100.0 }
+}
+
 const EPSILON: f32 = 1.1920929E-07;
 /// What a client may start: a scene part (an id of the scene's), at a speed that gets somewhere
 /// (the slowest of the game's takes minutes; 0 or a speed of 1e-30 never ends), and no more moves
@@ -42,8 +50,11 @@ pub fn rpc(game: &mut Game, client: u64, name: &str, a: &Args) -> bool {
             }
             match game.wos.get(&wo).map(|w| (w.setting, w.growth)) {
                 Some((setting, _)) if setting != 0 => start(game, wo, speed, setting),
-                Some((_, growth)) if (growth - 100.0).abs() < EPSILON => {
-                    game.net.rpc_scene(Target::Only(client), "SceneInterpolationHandler.SetInitialPositionToEndClientRpc", &[json!(wo)]);
+                Some((_, growth)) if growth != 0.0 && game.net.spec.hash(INITIAL_POSITION).is_some() => {
+                    game.net.rpc_scene(Target::Only(client), INITIAL_POSITION, &[json!(wo), json!(saved_position(growth)), json!(1)]);
+                }
+                Some((_, growth)) if (growth - 100.0).abs() < EPSILON && game.net.spec.hash(LEGACY_END).is_some() => {
+                    game.net.rpc_scene(Target::Only(client), LEGACY_END, &[json!(wo)]);
                 }
                 _ => {}
             }
@@ -127,6 +138,32 @@ mod tests {
         frame(g);
     }
 
+    #[test]
+    fn current_interpolator_restore_uses_vanilla_normalized_position() {
+        assert_eq!(saved_position(1.0), 0.0);
+        assert_eq!(saved_position(50.0), 0.5);
+        assert_eq!(saved_position(100.0), 1.0);
+    }
+
+    #[test]
+    fn saved_aqualis_island_sends_end_position_only_to_joining_client() {
+        let Some((mut g, _)) = world() else { return };
+        if g.net.spec.hash(INITIAL_POSITION).is_none() {
+            return;
+        }
+        let id = 107_705_824;
+        start(&mut g, id, 0.02, 1);
+        g.ext.animals.interpolation.active.shift_remove(&id);
+        g.wos.get_mut(&id).unwrap().setting = 0;
+        g.wos.get_mut(&id).unwrap().growth = 100.0;
+        join(&mut g, 2, "Bob");
+        g.net.out.clear();
+        assert!(rpc(&mut g, 2, "SceneInterpolationHandler.RegisterInterpolatorServerRpc", &Args(vec![json!(id), json!(0.02), json!(0.0)])));
+        let messages = sent(&g, INITIAL_POSITION);
+        assert_eq!(messages.into_iter().map(|m| (m.to, m.args)).collect::<Vec<_>>(), vec![(Target::Only(2), vec![json!(id), json!(1.0), json!(1)])]);
+        assert_eq!(g.wos[&id].growth, 100.0);
+    }
+
     /// An elevator (a scene interpolator) started by a client moves for everyone from the same
     /// start time; a client arriving mid-way hears the running move, one arriving later the end
     /// position; the save keeps the progress.
@@ -156,7 +193,11 @@ mod tests {
         join(&mut g, 3, "Carl");
         g.net.out.clear();
         send_scene(&mut g, 3, "SceneInterpolationHandler.RegisterInterpolatorServerRpc", &[json!(ELEVATOR), json!(0.5)]);
-        assert_eq!(one(&g, "SceneInterpolationHandler.SetInitialPositionToEndClientRpc"), vec![json!(ELEVATOR)]);
+        if g.net.spec.hash(INITIAL_POSITION).is_some() {
+            assert_eq!(one(&g, INITIAL_POSITION), vec![json!(ELEVATOR), json!(1.0), json!(1)]);
+        } else {
+            assert_eq!(one(&g, LEGACY_END), vec![json!(ELEVATOR)]);
+        }
         // Up again from the top: no move; down (direction 0 above 0) it goes.
         send_scene(&mut g, 3, "SceneInterpolationHandler.StartInterpolationServerRpc", &[json!(ELEVATOR), json!(0.5), json!(1)]);
         assert!(g.ext.animals.interpolation.active.is_empty());

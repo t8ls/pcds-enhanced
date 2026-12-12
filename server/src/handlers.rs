@@ -239,6 +239,37 @@ fn player_field(game: &Game, class: &str, field: &str, default: f32) -> f32 {
     game.data.singletons[class][field].as_f64().map(|v| v as f32).unwrap_or(default)
 }
 
+/// WorldObjectAssociatedProxy sends a fixed slot for each entry in the
+/// client's WorldUnitsPlanet list, even if the current planet does not use it.
+fn focus_has_magnetic_unit(net: &crate::data::NetData) -> bool {
+    net.prefabs.get("WorldUnitsPlanet").is_some_and(|p| {
+        p.behaviours.iter().any(|b| b.class == "WorldUnitsPlanet"
+            && b.vars.iter().any(|v| v.name == "_unitMagneticStabilization"))
+    })
+}
+
+fn focus_multipliers(values: &[f32], magnetic: bool) -> Vec<f32> {
+    let count = if magnetic { crate::units::KINDS.len() } else { crate::units::KINDS.len() - 1 };
+    crate::units::KINDS.iter().take(count).map(|kind| {
+        crate::model::unit_index(kind.unit_type()).and_then(|i| values.get(i)).copied().unwrap_or(0.0)
+    }).collect()
+}
+
+#[cfg(test)]
+#[test]
+fn focus_panel_multiplier_slots_follow_the_client_layout() {
+    let mut values = [0.0; 9];
+    values[crate::model::unit_index("Oxygen").unwrap()] = 3.0;
+    values[crate::model::unit_index("Purification").unwrap()] = 5.0;
+    values[crate::model::unit_index("MagneticStabilization").unwrap()] = 7.0;
+    let legacy = focus_multipliers(&values, false);
+    let current = focus_multipliers(&values, true);
+    assert_eq!(legacy.len(), 10);
+    assert_eq!(current.len(), 11);
+    assert_eq!(&current[..10], legacy.as_slice());
+    assert_eq!((current[0], current[9], current[10]), (3.0, 5.0, 7.0));
+}
+
 pub fn rpc(game: &mut Game, client: u64, object: u64, behaviour: u16, name: &str, a: &Args) -> bool {
     let wo = game.net.objects.get(&object).and_then(|o| o.wo);
     match name {
@@ -318,9 +349,7 @@ pub fn rpc(game: &mut Game, client: u64, object: u64, behaviour: u16, name: &str
         }
         "WorldObjectAssociatedProxy.GetWorldObjectDetailsServerRpc" => {
             if let Some(w) = wo.and_then(|w| game.wos.get(&w)) {
-                // One multiplier per unit of the planet, in WorldUnitsPlanet order.
-                let order = ["Oxygen", "Heat", "Pressure", "Energy", "Terraformation", "Biomass", "Plants", "Insects", "Animals", "Purification"];
-                let multipliers: Vec<f32> = order.iter().map(|u| crate::model::unit_index(u).map(|i| w.unit_multiplier[i]).unwrap_or(0.0)).collect();
+                let multipliers = focus_multipliers(&w.unit_multiplier, focus_has_magnetic_unit(&game.net_data));
                 let hash = game.data.groups[w.group].hash;
                 let args = [json!(w.id), json!(hash), json!(w.energy), json!(multipliers), json!(w.hunger), json!(w.linked_inventory)];
                 game.net.rpc_on(Target::Only(client), object, behaviour, "WorldObjectAssociatedProxy.GetWorldObjectDetailsClientRpc", &args);
@@ -890,7 +919,7 @@ mod tests {
         let s = sent(&g, "WorldObjectAssociatedProxy.GetWorldObjectIdClientRpc");
         assert_eq!(s.into_iter().map(|s| (s.to, s.behaviour, s.args)).collect::<Vec<_>>(), vec![(Target::Only(1), proxy, vec![json!(id), json!(generator)])]);
         let d = one(&g, "WorldObjectAssociatedProxy.GetWorldObjectDetailsClientRpc");
-        assert_eq!((&d[0], &d[1], d[3].as_array().unwrap().len(), &d[5]), (&json!(id), &json!(generator), 10, &json!(g.wos[&id].linked_inventory)));
+        assert_eq!((&d[0], &d[1], d[3].as_array().unwrap().len(), &d[5]), (&json!(id), &json!(generator), if super::focus_has_magnetic_unit(&g.net_data) { 11 } else { 10 }, &json!(g.wos[&id].linked_inventory)));
         // An object that is no world object: no answer.
         g.net.out.clear();
         let (handler, _) = g.net.find_class("WorldObjectsHandler").unwrap();

@@ -840,7 +840,7 @@ mod tests {
             w.position = [i as f32, 2.0, 3.0];
             w.rotation = [0.0, 0.0, 0.0, 1.0];
             w.planet = 5;
-            w.unit_generation = [0.5; 8];
+            w.unit_generation = [0.5; 9];
             w.net = Some(i as u64);
             w
         };

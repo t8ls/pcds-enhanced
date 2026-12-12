@@ -143,7 +143,7 @@ pub fn new_save(net_data: &NetData, data: &GameData, name: &str, o: &Options, rn
     }
     let save = SaveFile {
         world: json!({"terraTokens": 0, "allTimeTerraTokens": 0, "unlockedGroups": "", "openedInstanceSeed": 0, "openedInstanceTimeLeft": 0, "logisticsPaused": false}),
-        planets: vec![json!({"planetId": planet, "unitOxygenLevel": 0.0, "unitHeatLevel": 0.0, "unitPressureLevel": 0.0, "unitPlantsLevel": 0.0, "unitInsectsLevel": 0.0, "unitAnimalsLevel": 0.0, "unitPurificationLevel": 0.0})],
+        planets: vec![json!({"planetId": planet, "unitOxygenLevel": 0.0, "unitHeatLevel": 0.0, "unitPressureLevel": 0.0, "unitPlantsLevel": 0.0, "unitInsectsLevel": 0.0, "unitAnimalsLevel": 0.0, "unitPurificationLevel": 0.0, "unitMagneticStabilizationLevel": 0.0})],
         objects: vec![pod.to_json(data)],
         inventories: vec![Inventory::new(1, START_INVENTORY_SIZE).to_json(data), Inventory::new(2, START_EQUIPMENT_SIZE).to_json(data)],
         stats: json!({"craftedObjects": 0, "totalSaveFileLoad": 0, "totalSaveFileTime": 0}),

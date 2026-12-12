@@ -1,5 +1,5 @@
 //! Terraformation: SpaceCraft.WorldUnitsHandler, WorldUnitsPlanet and the WorldUnit kinds.
-//! Each planet has ten units; buildings' generation sets their per-second rates once a second,
+//! Each planet has eleven units; buildings' generation sets their per-second rates once a second,
 //! and the totals grow every tenth of a second, scaled down for each extra player.
 
 use serde_json::{json, Value};
@@ -22,9 +22,10 @@ pub enum Kind {
     Insects,
     Animals,
     Purification,
+    MagneticStabilization,
 }
 
-pub const KINDS: [Kind; 10] = [Kind::Oxygen, Kind::Heat, Kind::Pressure, Kind::Energy, Kind::Terraformation, Kind::Biomass, Kind::Plants, Kind::Insects, Kind::Animals, Kind::Purification];
+pub const KINDS: [Kind; 11] = [Kind::Oxygen, Kind::Heat, Kind::Pressure, Kind::Energy, Kind::Terraformation, Kind::Biomass, Kind::Plants, Kind::Insects, Kind::Animals, Kind::Purification, Kind::MagneticStabilization];
 
 impl Kind {
     fn var(self) -> &'static str {
@@ -39,6 +40,7 @@ impl Kind {
             Kind::Insects => "_unitInsects",
             Kind::Animals => "_unitAnimals",
             Kind::Purification => "_unitPurification",
+            Kind::MagneticStabilization => "_unitMagneticStabilization",
         }
     }
     /// DataConfig.WorldUnitType name, as world objects' generation is indexed.
@@ -54,6 +56,7 @@ impl Kind {
             Kind::Insects => "Insects",
             Kind::Animals => "Animals",
             Kind::Purification => "Purification",
+            Kind::MagneticStabilization => "MagneticStabilization",
         }
     }
     fn labels(self) -> usize {
@@ -63,6 +66,7 @@ impl Kind {
             Kind::Biomass => 7,
             Kind::Plants | Kind::Insects | Kind::Animals => 6,
             Kind::Purification => 8,
+            Kind::MagneticStabilization => 7,
             _ => 4,
         }
     }
@@ -191,19 +195,34 @@ fn level(state: &Value, key: &str) -> f32 {
     state[key].as_f64().unwrap_or(0.0) as f32
 }
 
+/// WorldUnit.Init uses float.MinValue for a measurement not in PlanetData.units.
+/// Keep the network variable (fixed layout) but distinguish "not applicable" from zero.
+fn special_level(planet: Option<&crate::doc::Doc>, kind: Kind, saved: f32) -> f32 {
+    let enabled = planet.is_some_and(|p| {
+        if let Some(units) = p["units"].as_array() {
+            units.iter().any(|u| u.as_str() == Some(kind.unit_type()))
+        } else {
+            // Game tables from before the per-planet list represented purification by this flag.
+            kind == Kind::Purification && p["needPurification"].as_bool() == Some(true)
+        }
+    });
+    if enabled { saved.max(0.0) } else { f32::MIN }
+}
+
 /// CreateUnits for one planet, from its saved state (or zero for a newly unlocked planet).
 pub fn create(game: &mut Game, planet_id: &str, state: Option<&Value>) {
     let hash = stable_hash(planet_id);
     if game.units.planet(hash).is_some() {
         return;
     }
-    let needs_purification = game.data.asset(&format!("PlanetData:PlanetData-{planet_id}")).and_then(|p| p["needPurification"].as_bool()).unwrap_or(false);
+    let planet = game.data.asset(&format!("PlanetData:PlanetData-{planet_id}"));
     let s = state.cloned().unwrap_or(json!({}));
     let (o, h, p, pl, i, a) = (level(&s, "unitOxygenLevel"), level(&s, "unitHeatLevel"), level(&s, "unitPressureLevel"), level(&s, "unitPlantsLevel"), level(&s, "unitInsectsLevel"), level(&s, "unitAnimalsLevel"));
-    let purification = if needs_purification { if state.is_some() { level(&s, "unitPurificationLevel") } else { 0.0 } } else { -1.0 };
+    let purification = special_level(planet, Kind::Purification, level(&s, "unitPurificationLevel"));
+    let magnetic = special_level(planet, Kind::MagneticStabilization, level(&s, "unitMagneticStabilizationLevel"));
     // GetTerraformationStartingValue sums the levels as doubles.
-    let terra = [o, h, p, pl, i, a].iter().map(|v| *v as f64).sum::<f64>() + (level(&s, "unitPurificationLevel") as f64).max(0.0);
-    let totals = [o, h, p, 0.0, if state.is_some() { terra as f32 } else { 0.0 }, pl + i + a, pl, i, a, purification];
+    let terra = [o, h, p, pl, i, a].iter().map(|v| *v as f64).sum::<f64>() + f64::from(purification.max(0.0)) + f64::from(magnetic.max(0.0));
+    let totals = [o, h, p, 0.0, if state.is_some() { terra as f32 } else { 0.0 }, pl + i + a, pl, i, a, purification, magnetic];
     let units: Vec<Unit> = KINDS.iter().zip(totals).map(|(k, t)| Unit::new(*k, t)).collect();
     let mut o = crate::net::NetObj::from_layout(&game.net_data.prefabs["WorldUnitsPlanet"].layout(game.tick_number()));
     // WorldUnitsHandler.CreateUnits spawns it below the handler.
@@ -283,8 +302,8 @@ fn define(game: &mut Game, index: usize) {
                     unit.base_define();
                 }
             }
-            Kind::Purification => {
-                if unit.total > -1.0 {
+            Kind::Purification | Kind::MagneticStabilization => {
+                if unit.total >= 0.0 {
                     if !energy_up {
                         unit.reset_per_sec();
                         unit.base_define();
@@ -315,6 +334,9 @@ fn define(game: &mut Game, index: usize) {
                     unit.increase += pu.increase;
                     unit.decrease += pu.decrease;
                 }
+                let m = p.get(Kind::MagneticStabilization);
+                unit.increase += m.increase;
+                unit.decrease += m.decrease;
                 unit.base_define();
             }
             Kind::Biomass => {
@@ -435,6 +457,7 @@ pub fn planet_states(game: &Game) -> Vec<Value> {
                 "unitInsectsLevel": v(Kind::Insects),
                 "unitAnimalsLevel": v(Kind::Animals),
                 "unitPurificationLevel": v(Kind::Purification),
+                "unitMagneticStabilizationLevel": v(Kind::MagneticStabilization),
             })
         })
         .collect()
@@ -452,6 +475,31 @@ mod tests {
 
     fn unit(g: &Game, kind: Kind) -> Unit {
         g.units.planet(g.planet_hash()).unwrap().get(kind).clone()
+    }
+
+    #[test]
+    fn special_units_are_scoped_to_the_planets_that_define_them() {
+        let cases = [
+            ("Prime", json!({"units": ["Terraformation"]}), false, false),
+            ("Aqualis", json!({"units": ["Terraformation"]}), false, false),
+            ("Magnetaris", json!({"units": ["Terraformation", "MagneticStabilization"]}), true, false),
+            ("Toxicity", json!({"units": ["Terraformation", "Purification"]}), false, true),
+            ("Legacy Toxicity", json!({"needPurification": true}), false, true),
+        ];
+        for (name, data, magnetic, purification) in cases {
+            let data = crate::doc::Doc::from(data);
+            for (kind, enabled) in [(Kind::MagneticStabilization, magnetic), (Kind::Purification, purification)] {
+                let initial = special_level(Some(&data), kind, 0.0);
+                assert_eq!(initial, if enabled { 0.0 } else { f32::MIN }, "{name}: {}", kind.unit_type());
+                let u = Unit::new(kind, initial);
+                let wire = f32::from_le_bytes(u.bytes()[..4].try_into().unwrap());
+                // The stock client skips construction stage checks for negative values.
+                for threshold in [1_000_000.0, 10_000_000.0] {
+                    assert_eq!(wire < 0.0 || wire >= threshold, !enabled, "{name} at {threshold}");
+                }
+                assert_eq!(special_level(Some(&data), kind, 12_000_000.0), if enabled { 12_000_000.0 } else { f32::MIN });
+            }
+        }
     }
 
     /// Every second the rates come from the planet's powered buildings (scaled by the world's

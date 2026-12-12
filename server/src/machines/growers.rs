@@ -491,7 +491,10 @@ fn create_new_growable(game: &mut Game, wo: i32) -> bool {
     let item = create_and_instantiate(game, group, position, rotation, planet);
     let min_growth = harvestable(game, wo).map(|h| h.min_growth).unwrap_or(0.0);
     set_growth(game, item, (min_growth * 100.0).max(EPSILON), false);
-    game.add_existing_item(item, second, false, 0);
+    if !game.inventory_add_generated_crop(second, item) {
+        game.destroy_world_object(item, true);
+        return false;
+    }
     true
 }
 

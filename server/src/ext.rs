@@ -5,6 +5,9 @@ use std::collections::{HashMap, HashSet};
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 pub struct Ext {
     pub creative_mode: bool,
+    /// Latest provisional panel refund per connected builder; never replayed after a restart.
+    #[serde(skip)]
+    pub(crate) docking_receipts: HashMap<u64, crate::panels::DockingReceipt>,
     pub gauges: crate::gauges::Gauges,
     pub status: crate::status::Status,
     /// InventoryDestroyWhenEmpty: inventory -> the world object to destroy when it empties.

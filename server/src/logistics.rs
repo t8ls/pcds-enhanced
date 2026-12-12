@@ -599,6 +599,30 @@ fn update(game: &mut Game) {
 }
 
 /// SetTasksCoroutine's loop body.
+/// Before 2.206 the authored station was a single reference. In 2.206 the
+/// game enables logistics for any of the authored station groups, including
+/// the reactivable station. Prefer the actual table layout, not a version check.
+fn station_gate(groups: &Doc, legacy: Option<usize>, mut built: impl FnMut(usize) -> bool, mut resolve: impl FnMut(&str) -> Option<usize>) -> bool {
+    if let Some(refs) = groups.as_array() {
+        refs.iter().filter_map(|r| resolve(r.as_str()?)).any(built)
+    } else {
+        legacy.is_some_and(&mut built)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn stations_enable_logistics_with_legacy_and_multiple_authored_groups() {
+    fn resolve(name: &str) -> Option<usize> {
+        match name { "DroneStation1" => Some(1), "ReactivableDroneStation" => Some(2), _ => None }
+    }
+    let current = Doc::from(json!(["DroneStation1", "ReactivableDroneStation"]));
+    assert!(station_gate(&current, None, |g| g == 1, resolve));
+    assert!(station_gate(&current, None, |g| g == 2, resolve));
+    assert!(!station_gate(&current, None, |g| g == 3, resolve));
+    assert!(station_gate(&Doc::Null, Some(1), |g| g == 1, resolve));
+}
+
 fn tasks_coroutine(game: &mut Game) {
     if !game.ext.logistics.inventories_inited {
         let ids: Vec<i32> = game.inventories.values().filter(|i| !i.logistic.demand.is_empty() || !i.logistic.supply.is_empty()).map(|i| i.id).collect();
@@ -616,7 +640,12 @@ fn tasks_coroutine(game: &mut Game) {
     }
     if game.ext.logistics.updating == 0 {
         // SetGlobalLogisticsEnabled: is a drone station built anywhere?
-        let enabled = game.ext.logistics.station_group.is_some_and(|g| game.group_count(true, g) > 0);
+        let enabled = station_gate(
+            &game.data.singletons[MANAGER]["droneStationGroups"],
+            game.ext.logistics.station_group,
+            |g| game.group_count(true, g) > 0,
+            |r| game.data.group_of_ref(r),
+        );
         if enabled != game.ext.logistics.enabled {
             game.ext.logistics.enabled = enabled;
             game.set_on(MANAGER, "_hasLogisticsEnabled", enc::bool(enabled));
