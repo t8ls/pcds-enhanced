@@ -1,6 +1,6 @@
 # PCDS Enhanced
 
-**English** · [Deutsch](README.de.md) · [2.208 source preview](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1)
+**English** · [Deutsch](README.de.md) · [2.208 preview](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1)
 
 A community fork of [Planet Crafter Dedicated Server (PCDS)](https://github.com/perara/planet-crafter-dedicated-server) for running a shared world that stays available when the person who started it logs off. Our beta targets **The Planet Crafter 2.208** (Steam build **27285103**) and keeps players on the **unmodified Steam client**.
 
@@ -26,7 +26,9 @@ Start with a **copy** of your vanilla save and keep the original as a backup. Us
 
 ## Beta status
 
-The Linux build has passed an internal package smoke test. The native Windows ZIP, a Linux archive checked on the minimum supported distro, and end-to-end Steam join/save/rejoin on the packaged beta are still in validation. No public downloads yet. The host will need a matching local copy of the game; game files and generated game tables are not shipped with the server.
+The [2.208 preview](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) now has an early Linux x86_64 test build for **glibc 2.39+**, plus matching source and checksums. The executable starts; starting a game world, saving and rejoining via Steam are still test cases for this package.
+
+We're preparing a **portable native Windows x64 ZIP** and a **Linux x86_64 archive** for a wider range of distributions. Thanks for your patience while we test both packages. The host needs a matching local copy of the game; game files and generated game tables are not shipped with the server.
 
 - [Beta quickstart draft](packaging/beta/README.md)
 - [Release checklist](packaging/beta/RELEASE-CHECKLIST.md)

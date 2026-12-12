@@ -26,7 +26,9 @@ Testet mit einer **Kopie** eures Vanilla-Spielstands und behaltet das Original a
 
 ## Stand der Beta
 
-Die [Vorschau für 2.208](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) enthält nur den Quellstand. Ein internes Linux-Paket hat einen kurzen Starttest bestanden. Ein natives Windows-ZIP, der Test auf der vorgesehenen Linux-Mindestversion und ein kompletter Steam-Test mit Beitritt, Speichern und erneutem Beitritt stehen noch aus. Der Host benötigt später eine passende lokale Spielinstallation. Originale Spieldateien und daraus erzeugte Datentabellen werden nicht mitgeliefert.
+In der [Vorschau für 2.208](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) gibt es jetzt einen frühen Linux-x86_64-Testbuild für **glibc ab 2.39**, dazu den passenden Quellstand und Prüfsummen. Das Programm startet; eine Spielwelt starten, speichern und über Steam erneut beitreten sind für dieses Paket noch Testfälle.
+
+Wir bereiten ein **portables natives Windows-x64-ZIP** und ein **Linux-x86_64-Archiv** für mehr Distributionen vor. Habt bitte noch etwas Geduld, bis beide Pakete getestet sind. Der Host braucht eine passende lokale Spielinstallation. Originale Spieldateien und daraus erzeugte Datentabellen werden nicht mitgeliefert.
 
 - [Beta-Schnellstart (englischer Entwurf)](packaging/beta/README.md)
 - [Release-Checkliste](packaging/beta/RELEASE-CHECKLIST.md)
