@@ -101,6 +101,7 @@ pub fn on_instantiated(game: &mut Game, wo: i32) {
     if has(game, object, "OwnershipSwitcher") {
         let disable_distance = component(game, w, "UpdateNetworkRigidBodyState").first().and_then(|c| c["_disableDistance"].as_f64()).unwrap_or(30.0) as f32;
         let (owner, p) = (game.net.objects[&object].owner, w.position);
+        let fresh_rover = !w.from_db && w.planet_hash() == game.planet_hash() && game.data.groups[w.group].id == "VehicleTruck";
         let next_check = game.time + FIRST_CHECK;
         game.ext.animals.vehicles.vehicles.insert(object, Vehicle { owner, kinematic: false, rb_enabled: true, last_position: p, next_check, disable_distance });
         // OnNetworkSpawn in behaviour order: OwnershipSwitcher hands a server-owned vehicle to
@@ -110,6 +111,20 @@ pub fn on_instantiated(game: &mut Game, wo: i32) {
         }
         let v = game.ext.animals.vehicles.vehicles.get_mut(&object).unwrap();
         v.rb_enabled = !v.kinematic;
+        // A Unity host would simulate the just-placed vehicle. On the dedicated server
+        // explicitly wake the nearby owner after its spawn/ownership messages, before anyone
+        // takes the driver's seat. Do not start the vehicle controller or wake saved rovers.
+        if fresh_rover {
+            let owner = game.net.objects[&object].owner;
+            let nearby = owner != 0 && player_distance2(game, owner, p) < disable_distance * disable_distance;
+            if nearby {
+                game.ext.animals.vehicles.vehicles.get_mut(&object).unwrap().rb_enabled = true;
+                game.net.rpc(Target::Only(owner), object, "UpdateNetworkRigidBodyState.SetRigidBodyEnabledClientRpc", &[json!(true)]);
+            } else {
+                // A far or not-yet-loaded owner receives the existing wake on approach.
+                game.ext.animals.vehicles.vehicles.get_mut(&object).unwrap().rb_enabled = false;
+            }
+        }
     }
     if has(game, object, "VehicleBackToGarage") {
         game.ext.animals.vehicles.garages.insert(object, Garage { cooldown: COOLDOWN_START, recall: None });
@@ -511,6 +526,51 @@ mod tests {
         assert_eq!((object, p), (52, [553.0, 4.0, 491.0]));
         assert!((crate::geometry::euler_y(r.unwrap()) - 90.0).abs() < 1e-3);
         assert_eq!(m.len(), 2 + 1 + 3 + 3 + 24);
+    }
+
+    #[test]
+    fn deployed_rover_wakes_nearby_owner_before_anyone_enters() {
+        use crate::testkit::*;
+        let Some((mut g, ann)) = world() else { return };
+        let bob = join(&mut g, 2, "Bob");
+        let p = [560.0, 5.0, 494.0];
+        g.net.move_object(ann, [560.0, 4.0, 495.0], None);
+        g.net.move_object(bob, [580.0, 4.0, 495.0], None);
+        let truck = g.data.group("VehicleTruck").unwrap();
+        let hash = g.data.groups[truck].hash;
+        const WAKE: &str = "UpdateNetworkRigidBodyState.SetRigidBodyEnabledClientRpc";
+        const DRIVE: &str = "UpdateNetworkRigidBodyState.SetVehicleControllerEnabledClientRpc";
+        g.net.out.clear();
+        send_scene(&mut g, 1, "WorldObjectsHandler.CreateAndDropOnFloorServerRpc", &[json!(hash), json!(p), json!(0.0), json!(true), json!(false), json!(0.0)]);
+        let wake = sent(&g, WAKE);
+        assert_eq!(wake.len(), 1);
+        let net = wake[0].object;
+        assert_eq!((wake[0].to, wake[0].args.clone(), g.net.objects[&net].owner), (Target::Only(1), vec![json!(true)], 1));
+        assert!(sent(&g, DRIVE).is_empty(), "physics without occupying the seat");
+        let spawned = g.net.out.iter().position(|(_, kind, bytes)| {
+            *kind == crate::protocol::CREATE_OBJECT &&
+                crate::protocol::read_scene_object(&mut Reader::new(&bytes[1..])).is_some_and(|o| o.id == net)
+        }).unwrap();
+        let wake_id = g.net.spec.encode(WAKE, &[json!(true)]).0;
+        let wake_at = g.net.out.iter().position(|(_, kind, bytes)| {
+            if *kind != crate::protocol::CLIENT_RPC { return false; }
+            let mut r = Reader::new(bytes);
+            r.packed_u64() == Some(net) && r.packed_u16().is_some() && r.packed_u32() == Some(wake_id)
+        }).unwrap();
+        assert!(spawned < wake_at);
+        if let Some(owner_at) = g.net.out.iter().position(|(_, kind, bytes)| {
+            *kind == crate::protocol::CHANGE_OWNERSHIP && Reader::new(bytes).packed_u64() == Some(net)
+        }) {
+            assert!(owner_at < wake_at);
+        }
+
+        g.net.out.clear();
+        let (_, far) = g.create_and_instantiate(truck, [1000.0, 5.0, 1000.0], [0.0, 0.0, 0.0, 1.0], false, true, false);
+        assert!(sent(&g, WAKE).is_empty());
+        g.net.move_object(bob, [1001.0, 4.0, 1000.0], None);
+        g.time += 2.0;
+        super::frame(&mut g);
+        assert!(sent(&g, WAKE).iter().any(|w| w.object == far && w.to == Target::Only(2) && w.args == vec![json!(true)]));
     }
 
     /// Driving the rover as ActionTakeControl does. Its ownership callback first reads the
