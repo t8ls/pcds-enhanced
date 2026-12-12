@@ -1,6 +1,8 @@
 # Release preparation: Planet Crafter 2.208 / Steam 27285103
 
-Source-and-documentation checkpoint, not a finished release. No public push or tag yet.
+Source-and-documentation checkpoint, not a finished release.
+
+- [ ] Apply [version and build naming](VERSIONING.md): matching executable, release tag, asset name, compatibility list and checksums.
 
 - [x] Linux internal compile and archive smoke on source 7742958: checksum, version startup, and fail-closed update commands. The compiled executable needs GLIBC_2.39; bundled Steamworks library needs GLIBC_2.14. The environment is not the proposed minimum.
 - [x] Cloud regression run on 7742958: 903 unit and 54 integration test entries reported passing; 37 ignored, 2 environment-specific exclusions. Tests that return early without owned-game data are not game acceptance.
