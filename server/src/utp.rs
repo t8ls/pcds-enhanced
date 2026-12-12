@@ -609,7 +609,16 @@ fn packet(token: &Token, kind: u8, parts: &[&[u8]]) -> Vec<u8> {
     d
 }
 
+#[cfg(not(target_os = "linux"))]
+#[path = "utp_portable_udp.rs"]
+mod mmsg;
+// Exercise the portable socket path on Linux as well without replacing Linux's batching.
+#[cfg(all(test, target_os = "linux"))]
+#[path = "utp_portable_udp.rs"]
+mod portable_udp;
+
 /// Linux's batched UDP calls: sendmmsg and recvmmsg move many datagrams per system call.
+#[cfg(target_os = "linux")]
 mod mmsg {
     use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6, UdpSocket};
     use std::os::fd::AsRawFd;
