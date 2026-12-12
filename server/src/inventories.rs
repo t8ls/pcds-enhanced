@@ -819,6 +819,7 @@ mod tests {
     use crate::testkit::*;
     use serde_json::Value;
 
+    #[test]
     fn synth_bulk_transfer_keeps_algae_and_uses_the_right_filter_per_inventory() {
         let Some((mut g, _)) = world() else { return };
         let Some(group) = g.data.group("GeneticSynthetizer1") else { return };
