@@ -447,11 +447,10 @@ pub fn second_inventory_modified(game: &mut Game, wo: i32, item: i32, added: boo
     let Some(net) = game.wos.get(&item).and_then(|w| w.net) else { return };
     let value = growth(game, item);
     // SetupObjectOverride: the item shows as another group.
-    if let Some(model) = harvestable(game, wo).and_then(|h| h.model_to_override) {
-        if let Some(g) = group_of_game_object(game, &model) {
-            let hash = game.data.groups[g].hash;
-            game.net.set(net, "GroupNetworkContainer", "_groupHashOverride", enc::int(hash));
-        }
+    if let Some(hash) = visual_group_hash(game, wo) {
+        // Also covers existing plants loaded from a save or added to the output inventory.
+        // On a fresh spawn this is already the initial value and set() queues no delta.
+        game.net.set(net, "GroupNetworkContainer", "_groupHashOverride", enc::int(hash));
     }
     game.ext.machines.grab.insert(item, (wo, net));
     game.ext.machines.grab_seen = None;
@@ -460,11 +459,16 @@ pub fn second_inventory_modified(game: &mut Game, wo: i32, item: i32, added: boo
     }
 }
 
+fn visual_group_hash(game: &Game, wo: i32) -> Option<i32> {
+    let model = game.ext.machines.list.get(&wo)?.harvestable.as_ref()?.model_to_override?;
+    group_of_game_object(game, &model).map(|g| game.data.groups[g].hash)
+}
+
 /// CreateNewGrowable: a new item of what the seed grows, on the growing spot, in the second
 /// inventory.
 fn create_new_growable(game: &mut Game, wo: i32) -> bool {
     let Some(h) = game.ext.machines.list.get(&wo).and_then(|m| m.harvestable.as_ref()) else { return false };
-    let (second, things) = (h.second, h.things.clone());
+    let (second, things, min_growth) = (h.second, h.things.clone(), h.min_growth);
     let linked = game.ext.machines.list[&wo].linked;
     let seeds = items(game, linked);
     let group = if linked != 0 && !seeds.is_empty() {
@@ -488,9 +492,9 @@ fn create_new_growable(game: &mut Game, wo: i32) -> bool {
     }
     // The spawn callback's SetActive(machine active) and SetPlanetHash(the machine's): the item
     // belongs to the machine's planet from its spawn on, _active included.
-    let item = create_and_instantiate(game, group, position, rotation, planet);
-    let min_growth = harvestable(game, wo).map(|h| h.min_growth).unwrap_or(0.0);
-    set_growth(game, item, (min_growth * 100.0).max(EPSILON), false);
+    let model = visual_group_hash(game, wo);
+    let initial_growth = (min_growth * 100.0).max(EPSILON);
+    let item = create_and_instantiate(game, group, position, rotation, planet, initial_growth, model);
     if !game.inventory_add_generated_crop(second, item) {
         game.destroy_world_object(item, true);
         return false;
@@ -561,15 +565,16 @@ fn random_position(game: &mut Game, wo: i32, random: &mut MathRandom, machine_ro
 
 /// CreateAndInstantiateWorldObjectServerRpc as the server calls it (no position check, saved),
 /// on `planet`.
-fn create_and_instantiate(game: &mut Game, group: usize, position: [f32; 3], rotation: [f32; 4], planet: i32) -> i32 {
+fn create_and_instantiate(game: &mut Game, group: usize, position: [f32; 3], rotation: [f32; 4], planet: i32, initial_growth: f32, visual_group_hash: Option<i32>) -> i32 {
     let id = game.new_world_object_id();
     game.create_world_object(group, id, true);
     let w = game.wos.get_mut(&id).unwrap();
     w.position = position;
     w.rotation = rotation;
     w.planet = planet;
+    w.growth = initial_growth;
     let owner = if game.data.groups[group].usable_type() == "Buildable" { game.nearest_client(position) } else { 0 };
-    game.instantiate(id, false, owner);
+    game.instantiate_growable(id, owner, visual_group_hash);
     id
 }
 
@@ -751,6 +756,39 @@ mod tests {
         game.inventories_rpc(1, "InventoriesHandler.RemoveItemFromInventoryServerRpc", &Args(vec![json!(seed), json!(seeds), json!(true)]));
         assert!(!game.wos.contains_key(&next[0]));
         assert!(game.inventories[&second].items.is_empty());
+    }
+
+    #[test]
+    fn growable_model_override_is_in_the_first_packet_for_both_players() {
+        use crate::net::VarValue;
+        use crate::testkit::join;
+        use crate::wire::{Reader, Writer};
+        let Some(mut game) = crate::game::test_game(crate::testkit::save()) else { return };
+        join(&mut game, 1, "Ann");
+        join(&mut game, 2, "Bob");
+        let grower = build(&mut game, "VegetableGrower1", [50.0, 5.0, 0.0]);
+        crate::machines::tick(&mut game);
+        let (seeds, second) = (game.wos[&grower].linked_inventory, game.wos[&grower].secondary_inventories[0]);
+        let original = game.data.group("Vegetable0Growable").unwrap();
+        let other = game.data.group("Vegetable1Growable").unwrap();
+        let model = Sym::new(game.data.groups[other].fields["associatedGameObject"].as_str().unwrap());
+        let hash = game.data.groups[group_of_game_object(&game, &model).unwrap()].hash;
+        assert_ne!(hash, game.data.groups[original].hash);
+        harvestable(&mut game, grower).unwrap().model_to_override = Some(model);
+        game.net.out.clear();
+        game.add_new_item(game.data.group("Vegetable0Seed").unwrap(), seeds, 1);
+        let plant = game.inventories[&second].items[0];
+        let net = game.wos[&plant].net.unwrap();
+        assert_eq!(game.wos[&plant].group, original, "only the visual model changes");
+        assert_eq!(game.wos[&plant].growth, 0.3f32 * 100.0);
+        let (target, _, create) = game.net.out.iter().find(|(_, ty, bytes)| {
+            *ty == crate::protocol::CREATE_OBJECT &&
+                crate::protocol::read_scene_object(&mut Reader::new(&bytes[1..])).is_some_and(|o| o.id == net)
+        }).expect("live plant spawn");
+        assert!(target.reaches(1) && target.reaches(2));
+        let snapshot = Writer::new().u8(1).bytes(&game.net.objects[&net].scene_object(game.net.scene_handle)).0.clone();
+        assert_eq!(*create, snapshot, "no delayed model override");
+        assert!(matches!(game.net.get(net, "GroupNetworkContainer", "_groupHashOverride"), Some(VarValue::Plain(b)) if *b == enc::int(hash)));
     }
 
     #[test]

@@ -144,7 +144,7 @@ impl Game {
         w.rotation = rotation;
         w.planet = planet;
         let owner = if self.data.groups[group].usable_type() == "Buildable" { self.nearest_client(position) } else { 0 };
-        let net = self.instantiate_collecting_panels(id, false, owner, refund).unwrap_or(0);
+        let net = self.instantiate_with_options(id, false, owner, refund, None).unwrap_or(0);
         let has_base = net != 0 && (self.net.behaviour_index(net, "ConstructibleProxy").is_some() || self.net.behaviour_index(net, "GroupNetworkContainer").is_some());
         if has_base {
             if disolve {
@@ -161,10 +161,15 @@ impl Game {
     /// InstantiateWorldObject: the world object's network object, with its variables from
     /// the world object, its inventories, and its spawn for everyone.
     pub fn instantiate(&mut self, id: i32, from_db: bool, owner: u64) -> Option<u64> {
-        self.instantiate_collecting_panels(id, from_db, owner, None)
+        self.instantiate_with_options(id, from_db, owner, None, None)
     }
 
-    fn instantiate_collecting_panels(&mut self, id: i32, from_db: bool, owner: u64, refund: Option<&mut Vec<usize>>) -> Option<u64> {
+    /// Spawn a growable with its visual group already present in the first network packet.
+    pub(crate) fn instantiate_growable(&mut self, id: i32, owner: u64, visual_group_hash: Option<i32>) -> Option<u64> {
+        self.instantiate_with_options(id, false, owner, None, visual_group_hash)
+    }
+
+    fn instantiate_with_options(&mut self, id: i32, from_db: bool, owner: u64, refund: Option<&mut Vec<usize>>, visual_group_hash: Option<i32>) -> Option<u64> {
         // Already in the world: a second network object would duplicate it.
         if let Some(net) = self.wos.get(&id)?.net.filter(|n| self.net.objects.contains_key(n)) {
             return Some(net);
@@ -213,6 +218,9 @@ impl Game {
                 o.init(class, "_groupHash", enc::int(hash));
             }
             o.init(class, "_active", enc::bool(active));
+        }
+        if let Some(hash) = visual_group_hash {
+            o.init("GroupNetworkContainer", "_groupHashOverride", enc::int(hash));
         }
         // ColorProxy.OnNetworkSpawn: no colour stays (0,0,0,0) until WorldObjectColor sets one.
         let colored = wo.color[0] > 0.0 || wo.color[1] > 0.0 || wo.color[2] > 0.0;
