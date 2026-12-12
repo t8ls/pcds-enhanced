@@ -913,7 +913,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn items_with_and_without_traits_sort_as_the_games_sort_does() {
         // SortInventory is no order (a trait-less item is equal to all): the game's sort takes
         // what comes, and ends; this one must not panic on it.
