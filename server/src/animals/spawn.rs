@@ -528,11 +528,6 @@ fn spawn_animal(game: &mut Game, key: i32, sequence: i32, owner: u64, random_pos
         o.init("AIAnimalStateController", "_currentState", vec![state]);
         o.init("AIAnimalStateController", "_randomState", Writer::new().packed_u32(random.state).0.clone());
     }
-    let net = game.net.spawn(o);
-    game.net.set(net, "AIAnimalStateController", "_hungerDecreaseSpeed", enc::float(params.hunger_rate));
-    if random_position && params.feeder.is_none() {
-        game.net.rpc(Target::Only(owner), net, "AIAnimalStateController.MoveToRandomPositionClientRpc", &[]);
-    }
     let variant = sequence_trait(game, sequence, VARIANT).0.min(VARIANTS - 1);
     let belly = sequence_trait(game, sequence, COLOR_A).1;
     let top = sequence_trait(game, sequence, COLOR_B).1;
@@ -543,7 +538,14 @@ fn spawn_animal(game: &mut Game, key: i32, sequence: i32, owner: u64, random_pos
     let mut data = Writer::new();
     data.bytes(&(variant as i16).to_le_bytes()).u16(0).bytes(&enc::color(belly)).bytes(&enc::color(top)).bytes(&enc::color(pattern_color));
     data.bytes(&(pattern as i16).to_le_bytes()).bytes(&(scale as i16).to_le_bytes()).u16(half(glow as f32)).u16(0);
-    game.net.set(net, "AnimalCustomizationController", "_currentData", data.0);
+    // Send appearance in CreateObject as well as late-join snapshots. In particular,
+    // a live observer must never instantiate the model with the zero-filled scale.
+    o.init("AnimalCustomizationController", "_currentData", data.0);
+    o.init("AIAnimalStateController", "_hungerDecreaseSpeed", enc::float(params.hunger_rate));
+    let net = game.net.spawn(o);
+    if random_position && params.feeder.is_none() {
+        game.net.rpc(Target::Only(owner), net, "AIAnimalStateController.MoveToRandomPositionClientRpc", &[]);
+    }
     game.ext.animals.spawn.spawners.get_mut(&key).unwrap().spawned.insert(sequence, Some(net));
     game.ext.animals.spawn.animals.insert(net, Animal { sequence, growth });
 }
@@ -883,6 +885,38 @@ mod tests {
         game.inventory_remove(inventory, sequence);
         game.propagate(inventory, sequence, false);
         assert!(!game.net.objects.contains_key(&net) && game.ext.animals.spawn.animals.is_empty());
+    }
+
+    #[test]
+    fn shelter_spawn_sends_complete_appearance_to_both_live_clients() {
+        use crate::testkit::{join, world};
+        let Some((mut game, _)) = world() else { return };
+        join(&mut game, 2, "Bob");
+        let shelter = place(&mut game, "AnimalShelter1", [560.0, 3.0, 500.0]);
+        let inventory = game.wos[&shelter].linked_inventory;
+        let sequence = game.create_world_object(game.data.group("DNASequence").unwrap(), 0, true);
+        let traits = game.create_inventory(TRAIT_TYPES, 0, sequence, &[], &[]);
+        let trait_group = game.data.group(crate::genetics::TRAIT_GROUP).unwrap();
+        for (kind, v) in [(SPECIES, 3), (VARIANT, 2), (PATTERN, 1), (SIZE, 4)] {
+            let item = game.create_world_object(trait_group, 0, true);
+            crate::genetics::set_trait_serialized(game.wos.get_mut(&item).unwrap(), &json!([kind, [0, 0, 0, 0], v]));
+            game.inventory_add(traits, item, true);
+        }
+        game.net.out.clear();
+        assert!(game.add_existing_item(sequence, inventory, true, 1));
+        let (&net, _) = game.ext.animals.spawn.animals.iter().next().expect("animal spawned");
+        let Some(crate::net::VarValue::Plain(look)) = game.net.get(net, "AnimalCustomizationController", "_currentData") else {
+            panic!("spawned animal has no appearance");
+        };
+        assert_eq!(&look[0..2], &2i16.to_le_bytes(), "variant");
+        assert_eq!(&look[54..56], &5i16.to_le_bytes(), "scale");
+        let expected = Writer::new().u8(1).bytes(&game.net.objects[&net].scene_object(game.net.scene_handle)).0.clone();
+        let spawns: Vec<_> = game.net.out.iter().filter(|(_, ty, _)| *ty == crate::protocol::CREATE_OBJECT).collect();
+        assert_eq!(spawns.len(), 1);
+        let (target, _, create) = spawns[0];
+        assert!(target.reaches(1) && target.reaches(2));
+        assert_eq!(create, &expected, "first packet differs from the initialized join snapshot");
+        assert!(create.windows(look.len()).any(|bytes| bytes == look.as_slice()));
     }
 
     /// A wild spawner the clients register (the first one hears its data), its animals asked
