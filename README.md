@@ -30,7 +30,7 @@ The [2.208 preview](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-pr
 
 We're preparing a **portable native Windows x64 ZIP** and a **Linux x86_64 archive** for a wider range of distributions. Thanks for your patience while we test both packages. The host needs a matching local copy of the game; game files and generated game tables are not shipped with the server.
 
-- [Beta quickstart draft](packaging/beta/README.md)
+- [Installation and test steps](INSTALL.md)
 - [Release checklist](packaging/beta/RELEASE-CHECKLIST.md)
 - [Original PCDS documentation](README.upstream.md) for architecture and reference. Its installer is for upstream PCDS, not this fork.
 

@@ -30,7 +30,7 @@ In der [Vorschau für 2.208](https://github.com/t8ls/pcds-enhanced/releases/tag/
 
 Wir bereiten ein **portables natives Windows-x64-ZIP** und ein **Linux-x86_64-Archiv** für mehr Distributionen vor. Habt bitte noch etwas Geduld, bis beide Pakete getestet sind. Der Host braucht eine passende lokale Spielinstallation. Originale Spieldateien und daraus erzeugte Datentabellen werden nicht mitgeliefert.
 
-- [Beta-Schnellstart (englischer Entwurf)](packaging/beta/README.md)
+- [Installation und Testablauf](INSTALL.de.md)
 - [Release-Checkliste](packaging/beta/RELEASE-CHECKLIST.md)
 - [Original-PCDS-Dokumentation](README.upstream.md) zur Architektur und als Referenz. Ihr Installer gehört zum Originalprojekt und installiert nicht diesen Fork.
 
