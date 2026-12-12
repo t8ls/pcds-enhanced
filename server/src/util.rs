@@ -38,6 +38,7 @@ pub fn clean(s: &str) -> String {
 pub fn fix_malloc_threshold() {
     // SAFETY: mallopt only sets one of malloc's tunables; nothing is allocated yet that it could
     // matter to, and no other thread runs.
+    #[cfg(target_os = "linux")]
     unsafe { libc::mallopt(libc::M_MMAP_THRESHOLD, 128 * 1024) };
 }
 
@@ -76,6 +77,7 @@ pub fn from_hex(text: &str) -> Result<Vec<u8>, String> {
 
 /// An exclusive lock on `path` (flock), held while the file lives: Err with `busy` and the
 /// holder's pid when another process has it. The file holds the holder's pid.
+#[cfg(unix)]
 pub fn hold(path: &Path, busy: &str) -> Result<std::fs::File, String> {
     use std::io::Write;
     use std::os::fd::AsRawFd;
@@ -92,6 +94,7 @@ pub fn hold(path: &Path, busy: &str) -> Result<std::fs::File, String> {
 
 /// A file written whole or not at all: beside it, flushed to disk, then moved over it (and the
 /// move flushed), so a crash or a full disk leaves the old file or the new one, never part.
+#[cfg(unix)]
 pub fn replace_file(path: &Path, bytes: &[u8], mode: u32) -> Result<(), String> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
@@ -109,6 +112,12 @@ pub fn replace_file(path: &Path, bytes: &[u8], mode: u32) -> Result<(), String> 
     std::fs::File::open(dir).and_then(|d| d.sync_all()).map_err(|e| format!("{}: {e}", dir.display()))?;
     Ok(())
 }
+
+#[cfg(windows)]
+#[path = "util_windows_fs.rs"]
+mod windows_fs;
+#[cfg(windows)]
+pub use windows_fs::{hold, replace_file};
 
 /// When a file was last written; the epoch for one that cannot be read.
 pub fn modified(path: &Path) -> SystemTime {
@@ -131,7 +140,9 @@ mod tests {
         let path = dir.join("world.json.lock");
         let first = hold(&path, "another server runs this world").unwrap();
         let e = hold(&path, "another server runs this world").unwrap_err();
-        assert!(e.contains("another server runs this world") && e.contains(&std::process::id().to_string()), "{e}");
+        assert!(e.contains("another server runs this world"), "{e}");
+        #[cfg(unix)]
+        assert!(e.contains(&std::process::id().to_string()), "{e}");
         drop(first);
         hold(&path, "another server runs this world").unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
@@ -141,6 +152,7 @@ mod tests {
     /// beside it, and the old content gone only once the new is complete.
     #[test]
     fn a_file_is_replaced_whole_with_its_mode() {
+        #[cfg(unix)]
         use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("pcds-util-replace-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -148,6 +160,7 @@ mod tests {
         replace_file(&path, b"a\n", 0o600).unwrap();
         replace_file(&path, b"b\n", 0o600).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"b\n");
+        #[cfg(unix)]
         assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "nothing left beside it");
         // A folder in the way: an error naming the file, the folder untouched, no leftover.
@@ -155,7 +168,8 @@ mod tests {
         std::fs::create_dir(&blocked).unwrap();
         std::fs::write(blocked.join("x"), "x").unwrap();
         assert!(replace_file(&blocked, b"no", 0o644).unwrap_err().contains("blocked"));
-        assert!(blocked.join("x").is_file() && !dir.join(".blocked.new").exists());
+        assert!(blocked.join("x").is_file());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2, "failed replacement leaves no temporary file");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
