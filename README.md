@@ -1,6 +1,6 @@
 # PCDS Enhanced
 
-**English** · [Deutsch](README.de.md) · [2.208 preview](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) · [Test reports and questions](https://github.com/t8ls/pcds-enhanced/issues/9)
+**English** · [Deutsch](README.de.md) · [Français](README.fr.md) · [2.208 preview](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) · [Test reports and questions](https://github.com/t8ls/pcds-enhanced/issues/9)
 
 A community fork of [Planet Crafter Dedicated Server (PCDS)](https://github.com/perara/planet-crafter-dedicated-server) for running a shared world that stays available when the person who started it logs off. Our beta targets **The Planet Crafter 2.208** (Steam build **27285103**) and keeps players on the **unmodified Steam client**.
 
