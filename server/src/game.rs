@@ -622,6 +622,7 @@ impl Game {
         connected.push(client);
         let body = self.connection_approved(client, &connected);
         self.net.out.push((Target::Only(client), CONNECTION_APPROVED, body));
+        crate::machines::water_follow::joined(self, client);
         if let Some(c) = self.clients.get_mut(&client) {
             c.approved = true;
             c.player = Some(object);
@@ -872,6 +873,7 @@ impl Game {
 
     /// One tick of the simulation, then the variable deltas.
     pub fn tick(&mut self) {
+        crate::machines::water_follow::finish_pending(self, false);
         let clock = self.clock();
         let last = std::mem::replace(&mut self.last_clock, clock);
         // Time.maximumDeltaTime: the game's time goes on by one frame at most across a stall (a

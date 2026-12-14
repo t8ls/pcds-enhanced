@@ -587,6 +587,33 @@ fn random_position(game: &mut Game, wo: i32, random: &mut MathRandom, machine_ro
     None
 }
 
+/// Move existing attached crops to their current spawning depth. The actual owner is the grower's
+/// secondary inventory, never proximity: loose/harvested algae and other crop types stay put.
+pub(super) fn floating_crop_positions(game: &mut Game, grower: i32) -> Vec<(i32, [f32; 3])> {
+    let Some(h) = harvestable(game, grower) else { return Vec::new() };
+    let Some(second) = h.second.filter(|_| h.water_only) else { return Vec::new() };
+    let down = h.down_value;
+    let w = &game.wos[&grower];
+    if !matches!(game.data.groups[w.group].id.as_str(), "AlgaeGenerator1" | "AlgaeGenerator2") || !is_active(game, grower) {
+        return Vec::new();
+    }
+    let base = w.position;
+    let Some((basin, _)) = crate::water::surface_hit(game, [base[0], base[1] + 5.0, base[2]], 14.0) else { return Vec::new() };
+    items(game, second).into_iter().filter_map(|id| {
+        let w = game.wos.get(&id)?;
+        let net = w.net?;
+        if w.planet_hash() != game.planet_hash() || game.data.groups[w.group].id != "Algae1Seed"
+            || game.ext.machines.grab.get(&id) != Some(&(grower, net))
+        {
+            return None;
+        }
+        let [x, y, z] = w.position;
+        let (crop_basin, surface) = crate::water::surface_hit(game, [x, base[1] + 5.0, z], 14.0)?;
+        let new_y = surface - down;
+        (crop_basin == basin && (new_y - y).abs() <= 8.0).then_some((id, [x, new_y, z]))
+    }).collect()
+}
+
 /// CreateAndInstantiateWorldObjectServerRpc as the server calls it (no position check, saved),
 /// on `planet`.
 fn create_and_instantiate(game: &mut Game, group: usize, position: [f32; 3], rotation: [f32; 4], planet: i32, initial_growth: f32, visual_group_hash: Option<i32>) -> i32 {

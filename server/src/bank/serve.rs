@@ -141,6 +141,7 @@ impl Bank {
     /// the front decides.
     fn flip(&mut self, t: &mut Turn, n: u64) {
         let game = &mut self.game;
+        crate::machines::water_follow::finish_pending(game, true);
         // What is waiting goes out first.
         post(game, &mut t.approved, &mut t.mail, &mut t.loading);
         let all: Vec<u64> = t.mail.keys().copied().collect();
