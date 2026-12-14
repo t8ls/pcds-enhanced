@@ -165,6 +165,7 @@ pub fn tick(game: &mut Game) {
     section!("units", crate::units::tick(game));
     section!("energy", crate::energy::tick(game));
     crate::hooks::tick(game);
+    crate::machines::water_follow::tick(game);
 }
 
 /// The parts of the save these handlers own.

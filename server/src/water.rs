@@ -206,10 +206,15 @@ pub fn known(game: &mut Game) -> bool {
 /// Physics.Raycast straight down from `origin` against the Water layer, within `distance`: the
 /// height of the first water surface hit. A ray that starts inside a box does not hit it.
 pub fn surface_below(game: &mut Game, origin: [f32; 3], distance: f32) -> Option<f32> {
+    surface_hit(game, origin, distance).map(|(_, y)| y)
+}
+
+/// The matching volume index is only valid for the current planet and table set.
+pub(crate) fn surface_hit(game: &mut Game, origin: [f32; 3], distance: f32) -> Option<(usize, f32)> {
     volumes(game);
     let game = &*game;
-    let mut nearest: Option<f32> = None;
-    for v in &game.ext.water.planets[game.planet_id()] {
+    let mut nearest: Option<(usize, f32)> = None;
+    for (index, v) in game.ext.water.planets[game.planet_id()].iter().enumerate() {
         let Some((center, rotation)) = box_now(game, v) else { continue };
         let (o, d) = (rotate(conj(rotation), sub(origin, center)), rotate(conj(rotation), [0.0, -1.0, 0.0]));
         // Slabs: the ray's entry and exit along each box axis.
@@ -225,11 +230,11 @@ pub fn surface_below(game: &mut Game, origin: [f32; 3], distance: f32) -> Option
             enter = enter.max(a.min(b));
             exit = exit.min(a.max(b));
         }
-        if enter > 0.0 && enter <= exit && enter <= distance && nearest.is_none_or(|n| enter < n) {
-            nearest = Some(enter);
+        if enter > 0.0 && enter <= exit && enter <= distance && nearest.is_none_or(|(_, n)| enter < n) {
+            nearest = Some((index, enter));
         }
     }
-    nearest.map(|t| origin[1] - t)
+    nearest.map(|(index, t)| (index, origin[1] - t))
 }
 
 #[cfg(test)]

@@ -49,6 +49,7 @@ For the end-to-end tests and the load and probe tools; the hooks are in the next
 | Hook | What |
 |---|---|
 | `flip-verify` | A bank that restores a snapshot checks its state equals the snapshot's (every flip). |
+| `water-follow` | Opt-in experiment: keep floating machines and their linked algae visible at the current water height. |
 | `test-faults` | POST /api/update takes failForTest, to make the next bank fail on purpose. |
 | `trust-loopback` | Believe the SteamID a direct-IP client from 127.0.0.1 claims. Never behind a UDP relay, where every player comes from 127.0.0.1. |
 | `bank-fail=WHAT` | The front sets it for a bank (a test's failForTest): WHAT is restore (dies on RESTORE), protocol (says another protocol), slow-hello (holds its HELLO 4 s), slow-ready (holds its READY 2 s) or die-after-ready (ends 1 s after READY). |

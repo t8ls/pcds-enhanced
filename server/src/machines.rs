@@ -11,6 +11,7 @@
 //! against the vein colliders of the scene dump (veins.rs).
 
 pub(crate) mod growers;
+pub(crate) mod water_follow;
 mod production;
 mod veins;
 
@@ -35,6 +36,8 @@ pub struct Machines {
     /// Tree seeder restarts waiting until this frame's inventory replies are queued.
     #[serde(skip)]
     tree_seed_changes: indexmap::IndexSet<i32>,
+    #[serde(skip)]
+    water_follow: water_follow::State,
     /// ActionGrabable.grabedEvent: grown item -> (harvesting machine, the item's network object).
     grab: crate::idmap::IdMap<i32, (i32, u64)>,
     /// Net::removed when tick last looked for gone grab items; None: look again (a new item).
