@@ -20,6 +20,22 @@ b8ea0605242a3e56b5679ff78172b5af01d9aee8. Do not mix it with the older preview.
 - Early preview 7742958 has separate successful evidence for Steam join.
   Do not attribute that evidence to this executable.
 
+## Tested hotfixes after the original checkpoint
+
+- T2 rocket orders now collect materials near the crafting screen, build the
+  rocket on its pad and launch automatically. On Linux 2.208, oxygen rockets
+  launched without a client click, the bonus survived a restart, a blocked
+  pad kept its materials, and an ordinary autocrafter stayed functional.
+  The fix was also confirmed in a player session. The source change is newer
+  than the original pinned packaging input below.
+- The algae-growth correction was confirmed on Linux after a local correction
+  of the extracted water tables. It is separate from the optional live
+  water-following code already in the repository. No game-derived scene tables
+  are redistributed here. A clean public Linux package still needs a validated
+  extractor-side path to recover the affected surfaces from the user's own
+  game installation.
+- The 2.50 TTi Skeo quartz-altar unlock is not covered by either verification.
+
 ## Still open
 
 Record a stock client joining the exact package, a recognizable change,
@@ -40,6 +56,7 @@ credentials. Do not bundle the upstream updater or enable its release feed.
 From the repository root, run `python3 packaging/beta/linux/package-preview.py
 /path/to/verified-jammy.zip /path/to/new-stage`. The input is the private
 hash-pinned Ubuntu 22.04 build checkpoint, not a GitHub preview download. This
-stages the launch ZIP, matching source tarball and SHA256SUMS as separate
+stages the earlier setup-validation ZIP (without the later hotfixes), matching
+source tarball and SHA256SUMS as separate
 files. The source tarball pins the exact binary source; the shell scripts
 are also included as source in the ZIP and live in this directory.

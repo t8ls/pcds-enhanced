@@ -19,6 +19,13 @@ Every release has two parts a reader can rely on:
 
 ## [Unreleased]
 
+### Fixed
+
+* The T2 launch platform now takes an ordered orbital rocket's ingredients from the
+  range around its crafting screen and crafts onto the pad, not into an inventory.
+  It then launches the rocket automatically. An occupied pad does not consume
+  another set of ingredients. Ordinary inventory-based autocrafters are unchanged.
+
 ## [0.8.10] - 2026-11-08
 
 ### Breaking changes

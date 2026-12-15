@@ -61,7 +61,11 @@ pub fn tick(game: &mut Game, wo: i32, now: GameTime) {
 // the server compares world object positions, so big buildings count from their pivot.
 fn in_range(game: &Game, wo: i32, range: f32) -> Vec<i32> {
     let Some(me) = game.wos.get(&wo) else { return Vec::new() };
-    let (planet, position, active) = (me.planet_hash(), me.position, is_active(game, wo));
+    objects_in_range(game, wo, me.position, range)
+}
+
+fn objects_in_range(game: &Game, wo: i32, position: [f32; 3], range: f32) -> Vec<i32> {
+    let (planet, active) = (game.wos[&wo].planet_hash(), is_active(game, wo));
     // Only world objects with a network object count: those few, in the order of the list of all.
     let mut found: Vec<(usize, i32)> = game
         .net_wos
@@ -298,18 +302,89 @@ fn try_to_craft(game: &mut Game, wo: i32) {
     if !has_energy(game, wo) {
         return;
     }
-    let inventory = game.ext.machines.list[&wo].linked;
     let range = game.ext.machines.list[&wo].autocrafter.as_ref().unwrap().range;
+    if game.data.groups[game.wos[&wo].group].id == "LaunchPlatform2" {
+        try_to_craft_launch_rocket(game, wo, range);
+        return;
+    }
+    let inventory = game.ext.machines.list[&wo].linked;
     if inventory == 0 || is_full(game, inventory) {
         return;
     }
     let Some(target) = game.wos.get(&wo).and_then(|w| w.linked_groups.as_ref()).and_then(|l| l.first().copied()) else { return };
-    let available = items_in_range(game, wo, range);
+    let available = items_in_range(game, in_range(game, wo, range));
     craft_if_possible(game, wo, inventory, target, &available);
 }
 
+/// T2 has no output inventory. The crafter searches around its screen, then builds one
+/// orbital rocket at its authored spawn point, then sends it automatically once built.
+fn try_to_craft_launch_rocket(game: &mut Game, wo: i32, range: f32) {
+    if !is_active(game, wo) {
+        return;
+    }
+    if crate::rockets::launch_ready_t2(game, wo) {
+        return;
+    }
+    let pad = &game.wos[&wo];
+    let Some(target) = pad.linked_groups.as_ref().and_then(|l| l.first().copied()) else { return };
+    let group = &game.data.groups[target];
+    if group.recipe.is_empty() || !group.has_prefab
+        || components(game, target, "MachineRocket", false).is_empty()
+        || !components(game, target, "MachineDepartureRocket", false).is_empty()
+    {
+        return;
+    }
+    let prefab = &game.data.group_prefabs["LaunchPlatform2"];
+    let Some(crafter) = prefab["components"].as_array().into_iter().flatten()
+        .find(|c| c["type"] == "MachineAutoCrafter" && c["path"] == "") else { return };
+    let poses = &crafter["poses"];
+    let (Some(screen), Some(spawn), Some(rotation)) = (
+        pose_numbers::<3>(&poses["objectRangeReferencePosition"]["position"]),
+        pose_numbers::<3>(&poses["craftSpawn"]["position"]),
+        pose_numbers::<4>(&poses["craftSpawn"]["rotation"]),
+    ) else { return };
+    let at = |local| {
+        let rotated = crate::geometry::rotate(pad.rotation, local);
+        [0, 1, 2].map(|i| pad.position[i] + rotated[i])
+    };
+    let screen = at(screen);
+    let spawn = at(spawn);
+    let rotation = crate::geometry::mul(pad.rotation, rotation);
+    let planet = pad.planet_hash();
+    let craft_time = f32_of(&crafter["fields"], "craftTime");
+    if game.wos.values().any(|w| w.is_placed() && w.planet_hash() == planet && dist(w.position, spawn) <= 0.25) {
+        return;
+    }
+    let available = items_in_range(game, objects_in_range(game, wo, screen, range));
+    let Some(used) = recipe_items(game, target, &available) else { return };
+    let (rocket, net) = game.create_and_instantiate(target, spawn, rotation, true, true, false);
+    if net == 0 {
+        game.destroy_world_object(rocket, true);
+        return;
+    }
+    game.destroy_world_objects(&used, true);
+    finish_craft(game, wo, target);
+    if craft_time.is_finite() && craft_time > 0.0 {
+        // Use the existing saved machine timer; don't change the hot-update snapshot layout.
+        let launch_at = game.time + craft_time;
+        if let Some(machine) = game.ext.machines.get_mut(&wo) {
+            machine.parts_mut().autocrafter.as_mut().unwrap().next = launch_at;
+        }
+    }
+}
+
+fn pose_numbers<const N: usize>(value: &Doc) -> Option<[f32; N]> {
+    let raw = value.as_array().filter(|v| v.len() == N)?;
+    let mut out = [0.0; N];
+    for (x, v) in out.iter_mut().zip(raw) {
+        *x = v.as_f64()? as f32;
+        if !x.is_finite() { return None; }
+    }
+    Some(out)
+}
+
 /// SetItemsInRange: loose items (not growing) and what logistics-enabled buildings hold.
-fn items_in_range(game: &Game, wo: i32, range: f32) -> Vec<i32> {
+fn items_in_range(game: &Game, nearby: Vec<i32>) -> Vec<i32> {
     // In the order they are first met; `seen` says whether one was (a list of thousands is no place for contains).
     let mut out: Vec<i32> = Vec::new();
     let mut seen: crate::idmap::FxHashSet<i32> = Default::default();
@@ -318,7 +393,7 @@ fn items_in_range(game: &Game, wo: i32, range: f32) -> Vec<i32> {
             out.push(id);
         }
     };
-    for id in in_range(game, wo, range) {
+    for id in nearby {
         let w = &game.wos[&id];
         let g = &game.data.groups[w.group];
         if !g.constructible {
@@ -350,7 +425,7 @@ fn items_in_range(game: &Game, wo: i32, range: f32) -> Vec<i32> {
 }
 
 /// CraftIfPossible: the recipe's ingredients from what is in range make one item.
-fn craft_if_possible(game: &mut Game, wo: i32, inventory: i32, target: usize, available: &[i32]) {
+fn recipe_items(game: &Game, target: usize, available: &[i32]) -> Option<Vec<i32>> {
     let mut recipe = game.data.groups[target].recipe.clone();
     let mut used = Vec::new();
     for id in available {
@@ -363,11 +438,17 @@ fn craft_if_possible(game: &mut Game, wo: i32, inventory: i32, target: usize, av
             }
         }
     }
-    if !recipe.is_empty() {
-        return;
-    }
+    recipe.is_empty().then_some(used)
+}
+
+fn craft_if_possible(game: &mut Game, wo: i32, inventory: i32, target: usize, available: &[i32]) {
+    let Some(used) = recipe_items(game, target, available) else { return };
     game.destroy_world_objects(&used, true);
     add_new(game, target, inventory);
+    finish_craft(game, wo, target);
+}
+
+fn finish_craft(game: &mut Game, wo: i32, target: usize) {
     if is_active(game, wo) {
         // ActionCrafter.CraftAnimation -> StartCraftAnimationServerRpc from the server.
         if let Some(net) = game.wos.get(&wo).and_then(|w| w.net) {
@@ -797,6 +878,56 @@ mod tests {
         let inv = game.wos[&crafter].linked_inventory;
         assert_eq!(game.inventories[&inv].items.iter().map(|i| game.wos[i].group).collect::<Vec<_>>(), vec![target]);
         assert!(game.inventories[&chest_inv].items.is_empty());
+    }
+
+    #[test]
+    fn t2_launch_platform_crafts_from_screen_to_pad_without_inventory() {
+        let Some(mut game) = game() else { return };
+        if game.net_data.game_version != "2.208" {
+            return;
+        }
+        let pad = build(&mut game, "LaunchPlatform2", [400.0, 112.0, 570.0]);
+        let target = game.data.group("RocketOxygen1").unwrap();
+        let delta = crate::geometry::from_euler_y(90.0);
+        game.wos.get_mut(&pad).unwrap().rotation = delta;
+        game.wos.get_mut(&pad).unwrap().linked_groups = Some(vec![target]);
+        let at = |local| {
+            let d = crate::geometry::rotate(delta, local);
+            [400.0 + d[0], 112.0 + d[1], 570.0 + d[2]]
+        };
+        let screen = at([8.421308, 31.016, -16.880003]);
+        let spawn = at([-3.0, 5.556, -15.957706]);
+        let chest = build(&mut game, "Container3", screen);
+        let wrong_chest = build(&mut game, "Container3", [402.0, 112.0, 570.0]);
+        let from = game.wos[&chest].linked_inventory;
+        let wrong = game.wos[&wrong_chest].linked_inventory;
+        let recipe = game.data.groups[target].recipe.clone();
+        let fill = |game: &mut Game, inv| {
+            for &ingredient in &recipe {
+                game.add_new_item(ingredient, inv, 0);
+            }
+        };
+        fill(&mut game, from);
+        fill(&mut game, wrong);
+        assert_eq!(game.wos[&pad].linked_inventory, 0);
+        game.ext.machines.energy.insert(pad, false);
+        try_to_craft(&mut game, pad);
+        assert_eq!(game.inventories[&from].items.len(), recipe.len());
+        game.ext.machines.energy.insert(pad, true);
+        try_to_craft(&mut game, pad);
+        let placed: Vec<_> = game.wos.values().filter(|w| w.group == target && w.is_placed()).collect();
+        assert_eq!(placed.len(), 1);
+        assert!(dist(placed[0].position, spawn) < 0.0001);
+        let rocket = placed[0].id;
+        assert!(game.inventories[&from].items.is_empty());
+        assert_eq!(game.inventories[&wrong].items.len(), recipe.len());
+        fill(&mut game, from);
+        game.time += 2.0;
+        crate::machines::tick(&mut game);
+        assert!(!game.wos[&rocket].is_placed(), "T2 sends the crafted rocket without a client RPC");
+        assert_eq!(game.inventories[&from].items.len(), recipe.len());
+        try_to_craft(&mut game, pad);
+        assert!(game.inventories[&from].items.is_empty(), "freed pad can take the next order");
     }
 
     /// The machines' view of what stands near them is the scan of every world object it replaced,
