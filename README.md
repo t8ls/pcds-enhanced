@@ -1,6 +1,6 @@
 # PCDS Enhanced
 
-**English** · [Deutsch](README.de.md) · [Français](README.fr.md) · [2.208 preview](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) · [Test reports and questions](https://github.com/t8ls/pcds-enhanced/issues/9)
+**English** · [Deutsch](README.de.md) · [Français](README.fr.md) · [Early Linux preview](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) · [Test reports and questions](https://github.com/t8ls/pcds-enhanced/issues/9)
 
 A community fork of [Planet Crafter Dedicated Server (PCDS)](https://github.com/perara/planet-crafter-dedicated-server) for running a shared world that stays available when the person who started it logs off. Our beta targets **The Planet Crafter 2.208** (Steam build **27285103**) and keeps players on the **unmodified Steam client**.
 
@@ -24,11 +24,18 @@ These are server changes. The intent is to keep the planets, recipes, and normal
 
 Start with a **copy** of your vanilla save and keep the original as a backup. Use a separate server data folder; don't point the beta at the only copy of a world or share its writable save folder with the game. A save that opens in the beta isn't proof it can be moved back to vanilla after further play. We're still checking import and round-trip behavior and won't claim blanket save compatibility.
 
-## Beta status
+## Try the 2.208 beta
 
-The [2.208 preview](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) now has an early Linux x86_64 test build for **glibc 2.39+**, plus matching source and checksums. The executable starts; starting a game world, saving and rejoining via Steam are still test cases for this package.
+Want to keep exploring the same world after the original host logs off? If you try the early Linux preview, start with a fresh test world and tell us how far you get. Your players can use their normal Steam client.
 
-We're preparing a **portable native Windows x64 ZIP** and a **Linux x86_64 archive** for a wider range of distributions. Thanks for your patience while we test both packages. The host needs a matching local copy of the game; game files and generated game tables are not shipped with the server.
+| Test track | Status |
+| --- | --- |
+| **Linux x86_64** | The [early public preview](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) needs **glibc 2.39+**. The newer test build starts on **Ubuntu 22.04** and is not yet a public download. |
+| **Steam co-op** | Join, save, restart and rejoin still need to be verified on the newer package. The host needs a local copy of The Planet Crafter **2.208** (Steam build **27285103**). |
+| **Live water following** | Optional in the newer build. The project server's local game-table corrections and configuration are not bundled. |
+| **Native Windows x64** | Portable ZIP in development; no download yet. |
+
+In [test reports and questions](https://github.com/t8ls/pcds-enhanced/issues/9), include your distribution, the package build ID and the first step that failed. Success reports help too.
 
 - [Installation and test steps](INSTALL.md)
 - [Release checklist](packaging/beta/RELEASE-CHECKLIST.md)

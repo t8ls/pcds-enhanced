@@ -1,6 +1,6 @@
 # PCDS Enhanced
 
-[English](README.md) · [Deutsch](README.de.md) · **Français** · [Aperçu pour la version 2.208](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) · [Retours de test et questions](https://github.com/t8ls/pcds-enhanced/issues/9)
+[English](README.md) · [Deutsch](README.de.md) · **Français** · [Premier aperçu Linux](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) · [Retours de test et questions](https://github.com/t8ls/pcds-enhanced/issues/9)
 
 PCDS Enhanced est un fork communautaire de [Planet Crafter Dedicated Server (PCDS)](https://github.com/perara/planet-crafter-dedicated-server). L’idée : retrouver la même partie entre amis sans attendre que la personne qui l’a lancée soit en ligne. Tant que le serveur tourne, chacun peut revenir dans le monde partagé.
 
@@ -13,13 +13,18 @@ La bêta cible **The Planet Crafter 2.208**, build Steam **27285103**. Les joueu
 - **Inventaires et construction :** les transferts en masse respectent les filtres des machines, notamment celui du séquenceur génétique. Si le raccordement de deux modules d’habitat fait disparaître une porte ou une fenêtre construite, le serveur restitue les matériaux.
 - **Planètes :** des corrections côté serveur évitent que les règles de progression d’une planète s’appliquent par erreur à une autre.
 
-## Premiers pas
+## Essayer la bêta 2.208
 
-1. Téléchargez l’[aperçu Linux x86_64 pour la version 2.208](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1), prévu pour **glibc 2.39 ou plus récent**. Les sommes de contrôle sont fournies.
-2. Suivez le [guide d’installation (anglais)](INSTALL.md) ou sa [version allemande](INSTALL.de.md) pour vérifier le téléchargement et lancer un monde de test. L’hôte doit disposer d’une copie locale du jeu à la version indiquée. Les fichiers du jeu et les données extraites ne sont pas inclus.
-3. Partagez vos résultats dans le [fil de retours de test](https://github.com/t8ls/pcds-enhanced/issues/9). Le binaire de cet aperçu démarre ; le lancement d’un monde, la sauvegarde et la reconnexion via Steam restent à vérifier pour ce paquet.
+Envie de retrouver votre monde entre amis même quand la personne qui a lancé la partie est hors ligne ? Essayez le premier aperçu Linux sur un nouveau monde de test. Pour rejoindre la partie, le jeu Steam non modifié suffit.
 
-Un **ZIP portable natif pour Windows x64** et une **archive Linux x86_64 pour davantage de distributions** sont en préparation. L’aperçu Linux n’est pas un programme Windows.
+| À tester | État actuel |
+| --- | --- |
+| **Linux x86_64** | Le [premier aperçu public](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) nécessite **glibc 2.39 ou plus récent**. La nouvelle version de test démarre sous **Ubuntu 22.04** et n'est pas encore disponible publiquement. |
+| **Coop via Steam** | Il reste à vérifier la connexion, la sauvegarde, le redémarrage et la reconnexion avec le nouveau paquet. L'hôte doit installer The Planet Crafter **2.208** (build Steam **27285103**) localement. |
+| **Suivi du niveau de l'eau** | Facultatif dans la nouvelle version. Les corrections locales des données du jeu et la configuration de notre serveur ne sont pas incluses. |
+| **Windows x64 natif** | ZIP portable en cours de préparation ; aucun téléchargement disponible. |
+
+Consultez le guide d'installation [en anglais](INSTALL.md) ou [en allemand](INSTALL.de.md). Dans le [fil de retours de test](https://github.com/t8ls/pcds-enhanced/issues/9), indiquez votre distribution, l'identifiant du paquet et l'étape où vous avez rencontré un problème. Dites-nous aussi si tout fonctionne !
 
 **Sauvegardes existantes :** testez sur une **copie**, dans un dossier de données séparé, et gardez l’original intact. Le fait qu’une sauvegarde s’ouvre sur le serveur ne garantit pas qu’elle pourra être réutilisée dans le jeu d’origine après avoir joué sur le serveur.
 
