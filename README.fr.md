@@ -15,12 +15,14 @@ La bêta cible **The Planet Crafter 2.208**, build Steam **27285103**. Les joueu
 
 ## Essayer la bêta 2.208
 
+Sous Linux : **décompressez l’archive → lancez `bash pcds-setup.sh` → rejoignez la partie via Steam**. Le [guide (anglais)](INSTALL.md) explique comment choisir les fichiers du jeu, copier une sauvegarde et installer, si besoin, un service système. Le nouveau paquet avec l’assistant n’est pas encore public.
+
 Envie de retrouver votre monde entre amis même quand la personne qui a lancé la partie est hors ligne ? Essayez le premier aperçu Linux sur un nouveau monde de test. Pour rejoindre la partie, le jeu Steam non modifié suffit.
 
 | À tester | État actuel |
 | --- | --- |
 | **Linux x86_64** | Le [premier aperçu public](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) nécessite **glibc 2.39 ou plus récent**. La nouvelle version de test démarre sous **Ubuntu 22.04** et n'est pas encore disponible publiquement. |
-| **Coop via Steam** | Il reste à vérifier la connexion, la sauvegarde, le redémarrage et la reconnexion avec le nouveau paquet. L'hôte doit installer The Planet Crafter **2.208** (build Steam **27285103**) localement. |
+| **Coop via Steam** | Le nouveau paquet a chargé un monde importé en tant que service système et a émis un code Steam. Il reste à confirmer sur cette version la connexion, la sauvegarde, le redémarrage et la reconnexion. L'hôte doit installer The Planet Crafter **2.208** (build Steam **27285103**) localement. |
 | **Suivi du niveau de l'eau** | Facultatif dans la nouvelle version. Les corrections locales des données du jeu et la configuration de notre serveur ne sont pas incluses. |
 | **Windows x64 natif** | ZIP portable en cours de préparation ; aucun téléchargement disponible. |
 
