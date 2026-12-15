@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# First setup for the private Linux b8ea0605 candidate. Service setup is an explicit opt-in.
+# First setup for the pinned Linux 2.208 preview package. Service setup is an explicit opt-in.
 set -euo pipefail
 umask 077
 export LC_ALL=C
@@ -22,13 +22,13 @@ case "$mode" in
 esac
 pkg=$(cd -- "$(dirname -- "$0")" && pwd -P)
 cd -- "$pkg"
-state="$HOME/.local/share/pcds-test-2208-b8ea0605"
+state="$HOME/.local/share/pcds-preview-2208"
 if [[ "$mode" == where ]]; then printf '%s\n' "$state"; exit 0; fi
 [[ "$(id -u)" != 0 ]] || die 'Bitte unter deinem normalen Serverkonto starten, nicht als root.'
 [[ -f ./pcds && -f ./prepare-steam-api.sh ]] || die 'Assistent und pcds müssen im selben Paketordner liegen.'
-printf '%s\n' '60cb82f159d1d3a830c057221d60da44d86f3e2da6130e2d2fca45840d68cb1c  pcds' |
-    sha256sum --status -c || die 'pcds ist nicht die erwartete Serverdatei (b8ea0605). Bitte das komplette Paket in einen neuen Ordner entpacken.'
-printf '%s\n' 'df0db64989f04b5105855ee72473a54d9397dc7a1a1ee1f3734e40e7f23ad4fa  prepare-steam-api.sh' |
+printf '%s\n' '@PCDS_BINARY_SHA@  pcds' |
+    sha256sum --status -c || die 'pcds ist nicht die erwartete Serverdatei (@PCDS_BUILD_LABEL@). Bitte das komplette Paket in einen neuen Ordner entpacken.'
+printf '%s\n' '@STEAM_HELPER_SHA@  prepare-steam-api.sh' |
     sha256sum --status -c || die 'prepare-steam-api.sh passt nicht zu diesem Serverpaket.'
 [[ -x ./pcds ]] || chmod u+x ./pcds
 steam_runtime() {
@@ -38,6 +38,8 @@ steam_runtime() {
 run_world() {
     [[ -d "$state" && ! -L "$state" && -f "$state/.ready" && -s "$state/world.json" && -f "$state/data/2.208/netdata.json" ]] ||
       die 'Keine eingerichtete Testwelt. Zuerst bash pcds-setup.sh aufrufen.'
+    [[ -f "$state/.water-surfaces-v1" ]] ||
+      die 'Diese Testwelt hat noch keine geprüften Wassertabellen. Spielstand sichern und mit dem passenden Vorschaupaket in einer getrennten Installation importieren.'
     steam_runtime
     command -v flock >/dev/null || die 'flock fehlt (Paket util-linux).'
     exec 9>"$state/.run.lock"
@@ -277,6 +279,14 @@ printf 'Lese Spieldaten aus %s …\n' "$game"
 "$pkg/pcds" read-game "$game" "$staging/data/2.208" 2>&1 | tee "$staging/read-game.log"
 grep -Eq ': game tables for 2\.208[[:space:]]*$' "$staging/read-game.log" ||
     die 'Der Server hat keine Spieldaten für 2.208 bestätigt. Keine Testwelt angelegt.'
+[[ "$(cat -- "$staging/data/2.208/buildid")" == b716e2b8b4916a63 ]] ||
+    die 'Die Spielinstallation stimmt nicht mit dem geprüften 2.208-Build überein.'
+for spec in Planet-Prime:1 Planet-Skeo:1 Planet-Toxicity:2; do
+    planet=${spec%:*}; count=${spec##*:}
+    grep -Fxq "read-game: $planet: $count supplemental water surface(s) read from local colliders" "$staging/read-game.log" ||
+        die "Wasserflächen für $planet konnten nicht bestätigt werden. Keine Testwelt angelegt."
+done
+touch -- "$staging/.water-surfaces-v1"
 if [[ -n "$save" ]]; then
     printf '\nBei einer Welt auf einem DLC-Planeten muss dieser ausgewählt sein.\n'
     dlcs=()

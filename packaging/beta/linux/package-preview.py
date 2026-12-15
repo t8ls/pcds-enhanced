@@ -1,83 +1,84 @@
 #!/usr/bin/env python3
-"""Stage a Linux preview from the verified Jammy binary; never publishes."""
+"""Stage a Linux 2.208 preview, exact source and checksums; never publish."""
 import argparse
+import gzip
 import hashlib
-import io
 import json
 from pathlib import Path
-import tarfile
+import re
+import subprocess
 import zipfile
-
-BASE_SHA = 'bdecaf0db1b02de22c2b5b41b2e30bbde53ececc2402163de5915a1b4af51fb8'
-BIN_SHA = '60cb82f159d1d3a830c057221d60da44d86f3e2da6130e2d2fca45840d68cb1c'
-SOURCE_SHA = 'ddc5aa0b05fbc19cb247e51fd131a75f02204c411463ac5221baacf02f6b7356'
-STEM = 'pcds-enhanced-qa-tpc2.208-steam27285103-gb8ea0605242a-linux-x86_64'
-ZIP = 'pcds-enhanced-linux-x86_64-tpc2.208-steam27285103-gb8ea0605242a-preview-candidate.zip'
-SOURCE = 'pcds-enhanced-source-b8ea0605242a.tar.gz'
 
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def must_match(data, expected, what):
-    if digest(data) != expected:
-        raise SystemExit(f'SHA-256 check failed: {what}')
+def git(root, *args):
+    return subprocess.check_output(['git', '-C', str(root), *args])
 
 
 def main():
-    arg = argparse.ArgumentParser(description=__doc__)
-    arg.add_argument('verified_jammy_zip', type=Path)
-    arg.add_argument('output_dir', type=Path, help='a new directory')
-    args = arg.parse_args()
-    base = args.verified_jammy_zip.read_bytes()
-    must_match(base, BASE_SHA, args.verified_jammy_zip)
-    with zipfile.ZipFile(io.BytesIO(base)) as z:
-        artifact = z.read(STEM + '.tar.gz')
-        source = z.read(STEM + '-source.tar.gz')
-    must_match(source, SOURCE_SHA, SOURCE)
-    base_files = ('pcds', 'prepare-steam-api.sh', 'web/index.html', 'LICENSE',
-                  'THIRD_PARTY_LICENSES', 'STEAMWORKS-LINKING-EXCEPTION.txt', 'BUILD-INFO.json')
-    with tarfile.open(fileobj=io.BytesIO(artifact), mode='r:gz') as t:
-        files = {}
-        for name in base_files:
-            member = t.getmember(STEM + '/' + name)
-            if not member.isfile():
-                raise SystemExit(f'Not a regular package file: {name}')
-            stream = t.extractfile(member)
-            if stream is None:
-                raise SystemExit(f'Missing package file: {name}')
-            with stream:
-                files[name] = stream.read()
-    must_match(files['pcds'], BIN_SHA, 'pcds')
-    info = json.loads(files['BUILD-INFO.json'])
-    info['kind'] = 'Linux preview candidate; not published by this script'
-    info['matching_source_archive'] = SOURCE
-    info['verified_game_builds'] = [{
-        'version': '2.208', 'steam_build': 27285103,
-        'verified': ['game table extraction', 'imported world start',
-                     'systemd service start', 'Steam invite issuance'],
-        'not_verified': ['exact-build stock client rejoin with a persisted marker',
-                         'service running after host reboot'],
-    }]
-    files['BUILD-INFO.json'] = (json.dumps(info, indent=2) + '\n').encode()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('verified_jammy_binary', type=Path)
+    parser.add_argument('binary_sha256', help='SHA-256 recorded by the exact build and QA')
+    parser.add_argument('version', help='preview label, for example v0.9.0-preview.2')
+    parser.add_argument('output_dir', type=Path, help='new directory')
+    args = parser.parse_args()
+    if not re.fullmatch(r'v\d+\.\d+\.\d+-preview\.\d+', args.version):
+        parser.error('expected a versioned preview label')
     here = Path(__file__).resolve().parent
-    for name in ('pcds-setup.sh', 'pcds-install-service.sh', 'START-HERE.de.txt', 'PREVIEW.md'):
+    root = here.parents[2]
+    if git(root, 'status', '--porcelain', '--untracked-files=normal'):
+        parser.error('package only from a clean checkout of the exact source')
+    commit = git(root, 'rev-parse', 'HEAD').decode().strip()
+    runtime = args.verified_jammy_binary.read_bytes()
+    if digest(runtime) != args.binary_sha256:
+        parser.error('binary does not match the recorded SHA-256')
+    if not runtime.startswith(b'\x7fELF\x02\x01') or runtime[18:20] != b'\x3e\x00':
+        parser.error('expected a Linux x86-64 ELF executable')
+    helper = (here / 'prepare-steam-api.sh').read_bytes()
+    label = f'{args.version}-{commit[:12]}'
+    prefix = f'pcds-enhanced-{args.version}-tpc2.208-steam27285103-g{commit[:12]}'
+    source_name = prefix + '-source.tar.gz'
+    runtime_name = prefix + '-linux-x86_64.zip'
+    source = gzip.compress(git(root, 'archive', '--format=tar', f'--prefix={prefix}/', commit), mtime=0)
+    # Copy the existing upstream linking permission verbatim, not a new grant.
+    readme = (root / 'README.upstream.md').read_text()
+    permission = next(p for p in readme.split('\n\n') if p.startswith('As an additional permission under section 7'))
+    files = {'pcds': runtime, 'prepare-steam-api.sh': helper,
+             'STEAMWORKS-LINKING-EXCEPTION.txt': (permission + '\n').encode()}
+    for name in ('pcds-install-service.sh', 'START-HERE.de.txt', 'PREVIEW.md'):
         files[name] = (here / name).read_bytes()
-    for name in ('INSTALL.md', 'INSTALL.de.md'):
-        files[name] = (here.parents[2] / name).read_bytes()
-    # Sources and checksum manifest are separate release files, not nested in the user's ZIP.
+    setup = (here / 'pcds-setup.sh').read_text()
+    for key, value in {'PCDS_BINARY_SHA': digest(runtime), 'STEAM_HELPER_SHA': digest(helper),
+                       'PCDS_BUILD_LABEL': label}.items():
+        marker = f'@{key}@'
+        if setup.count(marker) != 1:
+            raise SystemExit(f'Expected exactly one {marker}')
+        setup = setup.replace(marker, value)
+    files['pcds-setup.sh'] = setup.encode()
+    for name in ('INSTALL.md', 'INSTALL.de.md', 'LICENSE', 'THIRD_PARTY_LICENSES'):
+        files[name] = (root / name).read_bytes()
+    files['web/index.html'] = (root / 'server/web/index.html').read_bytes()
+    files['BUILD-INFO.json'] = (json.dumps({
+        'project': 'PCDS Enhanced', 'version': args.version, 'source_commit': commit,
+        'game': '2.208', 'steam_app': 1284190, 'steam_build': 27285103,
+        'platform': 'linux-x86_64', 'binary_sha256': digest(runtime),
+        'matching_source_archive': source_name,
+    }, indent=2) + '\n').encode()
     out = args.output_dir
     out.mkdir()
-    with zipfile.ZipFile(out / ZIP, 'x', compression=zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(out / runtime_name, 'x', compression=zipfile.ZIP_DEFLATED) as z:
         for name, data in sorted(files.items()):
             entry = zipfile.ZipInfo(name, date_time=(2026, 12, 15, 0, 0, 0))
             entry.create_system = 3
             mode = 0o755 if name == 'pcds' or name.endswith('.sh') else 0o644
             entry.external_attr = (0o100000 | mode) << 16
             z.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
-    (out / SOURCE).write_bytes(source)
-    (out / 'SHA256SUMS').write_text(''.join(f'{digest((out / f).read_bytes())}  {f}\n' for f in (ZIP, SOURCE)), encoding='ascii')
+    (out / source_name).write_bytes(source)
+    (out / 'SHA256SUMS').write_text(''.join(f'{digest((out / f).read_bytes())}  {f}\n'
+                                          for f in (runtime_name, source_name)), encoding='ascii')
     print(out)
 
 

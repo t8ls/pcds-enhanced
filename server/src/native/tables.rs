@@ -392,7 +392,7 @@ pub fn read_game(game: &Path, out: &Path) -> Result<String, String> {
     for planet in planets.iter() {
         let id = planet["id"].as_str().unwrap_or_default();
         let data = assets.get(&format!("PlanetData:PlanetData-{id}")).ok_or(format!("no PlanetData-{id}"))?;
-        scenes.push((id.to_string(), ctx.planet_scenes(&assets, data).map_err(|e| format!("scenes/{id}.json: {e}"))?));
+        scenes.push((id.to_string(), ctx.planet_scenes(&assets, data, &build).map_err(|e| format!("scenes/{id}.json: {e}"))?));
     }
     // wrecks.json: what the server needs to lay a wreck out from its own seed (Tessera's tiles).
     let wrecks = ctx.wrecks().map_err(|e| format!("wrecks: {e}"))?;
