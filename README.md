@@ -1,6 +1,6 @@
 # PCDS Enhanced
 
-**English** · [Deutsch](README.de.md) · [Français](README.fr.md) · [Early Linux preview](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) · [Test reports and questions](https://github.com/t8ls/pcds-enhanced/issues/9)
+**English** · [Deutsch](README.de.md) · [Français](README.fr.md) · [Linux Preview 2](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.2) · [Test reports and questions](https://github.com/t8ls/pcds-enhanced/issues/9)
 
 A community fork of [Planet Crafter Dedicated Server (PCDS)](https://github.com/perara/planet-crafter-dedicated-server) for running a shared world that stays available when the person who started it logs off. Our beta targets **The Planet Crafter 2.208** (Steam build **27285103**) and keeps players on the **unmodified Steam client**.
 
@@ -26,13 +26,13 @@ Start with a **copy** of your vanilla save and keep the original as a backup. Us
 
 ## Try the 2.208 beta
 
-Want to try Linux? **Unpack → run `bash pcds-setup.sh` → join with Steam.** The [installation guide](INSTALL.md) covers an existing game folder, SteamCMD, save copies and an optional system service. The new package with the assistant is not publicly available yet.
+Want to try Linux? **Unpack → run `bash pcds-setup.sh` → join with Steam.** The [installation guide](INSTALL.md) covers an existing game folder, SteamCMD, save copies and an optional system service. [Download Linux Preview 2](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.2) and unpack it into a new directory.
 
-Want to keep exploring the same world after the original host logs off? If you try the early Linux preview, start with a fresh test world and tell us how far you get. Your players can use their normal Steam client.
+Want to keep exploring the same world after the original host logs off? If you try Linux Preview 2, start with a fresh test world and tell us how far you get. Your players can use their normal Steam client.
 
 | Test track | Status |
 | --- | --- |
-| **Linux x86_64** | The [early public preview](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) needs **glibc 2.39+**. The newer test build starts on **Ubuntu 22.04** and is not yet a public download. |
+| **Linux x86_64** | [Preview 2](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.2) is built on **Ubuntu 22.04** and includes the setup assistant. The [old Preview 1](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) needs glibc 2.39+. |
 | **T2 launch platform** | Crafts on the pad and launches automatically. Tested with oxygen rockets, a blocked pad and a server restart. |
 | **Steam co-op** | The new package loaded an imported world as a system service and issued a Steam invite. A join/save/restart/rejoin on this exact build still needs a recorded end-to-end check. The host needs a local copy of The Planet Crafter **2.208** (Steam build **27285103**). |
 | **Live water following** | Optional. The new installer reads the four missing water surfaces for Prime, Skeo and Toxicity from your local 2.208 game files; no extracted tables or server settings are bundled. |
