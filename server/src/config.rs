@@ -774,11 +774,17 @@ mod tests {
     /// name only variables that exist, and the image sets what a container needs.
     #[test]
     fn the_docker_files_and_the_readme_use_only_variables_that_exist() {
-        let readme = include_str!("../../README.md");
+        let readme = include_str!("../../README.upstream.md");
         let outside: Vec<&str> = readme.split("\n## ").filter(|section| !section.starts_with("Settings\n")).collect();
         assert!(outside.len() > 10);
         let docker: Vec<String> = ["../Dockerfile", "../compose.yaml", "../docker/entrypoint.sh"].iter().map(|f| std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(f)).unwrap()).collect();
-        for text in outside.iter().copied().chain(docker.iter().map(String::as_str)) {
+        let guides = [
+            include_str!("../../README.md"),
+            include_str!("../../README.de.md"),
+            include_str!("../../INSTALL.md"),
+            include_str!("../../INSTALL.de.md"),
+        ];
+        for text in outside.iter().copied().chain(guides).chain(docker.iter().map(String::as_str)) {
             for name in names(text) {
                 // PCDS_KEEP_ACTIVE: the parity reference's plugin in the game, not this program.
                 assert!((known(name) || name == "PCDS_KEEP_ACTIVE"), "the README or a Docker file uses {name}");
@@ -801,7 +807,7 @@ mod tests {
     /// nothing else; where it gives a default and the knob has one, they are the same.
     #[test]
     fn the_readme_settings_are_the_server_env_knobs() {
-        let readme = include_str!("../../README.md");
+        let readme = include_str!("../../README.upstream.md");
         let section = readme.split("\n## Settings\n").nth(1).unwrap().split("\n## ").next().unwrap();
         let documented = rows(section);
         let mut keys: Vec<&str> = documented.iter().map(|(k, _)| k.as_str()).collect();
@@ -819,7 +825,7 @@ mod tests {
     /// plain default, it is the rule's.
     #[test]
     fn the_readme_rules_are_the_rule_knobs() {
-        let documented: Vec<(String, String)> = rows(include_str!("../../README.md")).into_iter().filter(|(k, _)| !k.starts_with("PCDS_")).collect();
+        let documented: Vec<(String, String)> = rows(include_str!("../../README.upstream.md")).into_iter().filter(|(k, _)| !k.starts_with("PCDS_")).collect();
         let mut keys: Vec<&str> = documented.iter().map(|(k, _)| k.as_str()).collect();
         let mut wanted: Vec<&str> = KNOBS.iter().filter(|k| k.source == Source::Rules).map(|k| k.key).collect();
         keys.sort();

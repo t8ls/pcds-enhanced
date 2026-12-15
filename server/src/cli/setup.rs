@@ -696,7 +696,7 @@ mod tests {
         assert!(crate::front::STOP_GRACE * 2 + BANKS_GRACE + Duration::from_secs(5) <= Duration::from_secs(timeout));
         let compose = include_str!("../../../compose.yaml");
         assert!(compose.contains(&format!("stop_grace_period: {timeout}s")), "compose.yaml stops as late as the unit");
-        assert!(include_str!("../../../README.md").contains(&format!("--stop-timeout {timeout}")), "so does the README's docker run");
+        assert!(include_str!("../../../README.upstream.md").contains(&format!("--stop-timeout {timeout}")), "so does the README's docker run");
         let docs = include_str!("../../../docs/docker.md");
         assert!(docs.contains(&format!("--stop-timeout {timeout}")) && docs.contains(&format!("stop_grace_period: {timeout}s")), "and docs/docker.md");
         // Kubernetes: the grace period of the pod covers the unit's stop, with room.

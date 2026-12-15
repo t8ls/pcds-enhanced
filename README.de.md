@@ -1,6 +1,6 @@
 # PCDS Enhanced
 
-[English](README.md) · **Deutsch** · [Français](README.fr.md) · [Vorschau für 2.208](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) · [Testberichte und Fragen](https://github.com/t8ls/pcds-enhanced/issues/9)
+[English](README.md) · **Deutsch** · [Français](README.fr.md) · [Frühe Linux-Vorschau](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) · [Testberichte und Fragen](https://github.com/t8ls/pcds-enhanced/issues/9)
 
 Ein Community-Fork von [Planet Crafter Dedicated Server (PCDS)](https://github.com/perara/planet-crafter-dedicated-server) für eine gemeinsame Welt, die erreichbar bleibt, wenn der ursprüngliche Host das Spiel schließt. Die Beta zielt auf **The Planet Crafter 2.208** (Steam-Build **27285103**). Mitspieler nutzen den **unveränderten Steam-Client**.
 
@@ -24,11 +24,21 @@ Die Änderungen laufen auf dem Server. Rezepte, Planeten und der normale Spielfo
 
 Testet mit einer **Kopie** eures Vanilla-Spielstands und behaltet das Original als Sicherung. Nutzt einen separaten Datenordner für den Server. Das erfolgreiche Öffnen eines Spielstands zeigt noch nicht, dass er nach dem Weiterspielen auf dem Server wieder im Originalspiel funktioniert. Import und Rückweg werden separat geprüft.
 
-## Stand der Beta
+## Die 2.208-Beta ausprobieren
 
-In der [Vorschau für 2.208](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) gibt es jetzt einen frühen Linux-x86_64-Testbuild für **glibc ab 2.39**, dazu den passenden Quellstand und Prüfsummen. Das Programm startet; eine Spielwelt starten, speichern und über Steam erneut beitreten sind für dieses Paket noch Testfälle.
+Der Weg unter Linux: **Entpacken → `bash pcds-setup.sh` ausführen → über Steam beitreten.** In der [Anleitung](INSTALL.de.md) stehen Spielordner, SteamCMD, Save-Kopie und optionaler Systemdienst. Das neue Paket mit Assistent ist noch nicht öffentlich verfügbar.
 
-Wir bereiten ein **portables natives Windows-x64-ZIP** und ein **Linux-x86_64-Archiv** für mehr Distributionen vor. Habt bitte noch etwas Geduld, bis beide Pakete getestet sind. Der Host braucht eine passende lokale Spielinstallation. Originale Spieldateien und daraus erzeugte Datentabellen werden nicht mitgeliefert.
+Lust, in derselben Welt weiterzuspielen, auch wenn der ursprüngliche Host längst offline ist? Probiert die frühe Linux-Vorschau mit einer frischen Testwelt aus. Zum Mitspielen reicht der normale Steam-Client.
+
+| Testbereich | Stand |
+| --- | --- |
+| **Linux x86_64** | Die [frühe öffentliche Vorschau](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) braucht **glibc ab 2.39**. Der neuere Testbuild startet unter **Ubuntu 22.04** und ist noch nicht öffentlich verfügbar. |
+| **T2-Startplattform** | Baut Raketen auf der Rampe und startet sie automatisch. Mit Sauerstoffraketen, blockierter Rampe und Neustart getestet. |
+| **Steam-Koop** | Das neue Paket hat eine importierte Welt als Systemdienst geladen und einen Steam-Joincode ausgegeben. Ein vollständiger Nachweis für Beitritt, Speichern, Neustart und Wiederbeitritt mit exakt diesem Build steht noch aus. Der Server braucht eine lokale Installation von The Planet Crafter **2.208** (Steam-Build **27285103**). |
+| **Wasserstand live nachführen** | Im neueren Build optional. Die lokalen Korrekturen an den Spieldaten und die Konfiguration unseres Servers werden nicht mitgeliefert. |
+| **Windows x64 nativ** | Portables ZIP in Arbeit; noch kein Download. |
+
+Schreibt in [Testberichte und Fragen](https://github.com/t8ls/pcds-enhanced/issues/9), welche Linux-Distribution und welchen Paket-Build ihr nutzt und bis zu welchem Schritt ihr gekommen seid. Meldet gern auch, wenn alles klappt.
 
 - [Installation und Testablauf](INSTALL.de.md)
 - [Release-Checkliste](packaging/beta/RELEASE-CHECKLIST.md)

@@ -206,7 +206,12 @@ fn rocket_on(game: &Game, platform: i32, component: &str) -> Option<i32> {
 fn send_pose(game: &Game, platform: i32, field: Option<&str>) -> Result<[f32; 3], String> {
     let p = &game.wos[&platform];
     let group = &game.data.groups[p.group].id;
-    let component = game.data.group_prefabs[group]["components"].as_array().into_iter().flatten().find(|c| c["type"] == "ActionSendInSpace");
+    let component = game.data.group_prefabs[group]["components"].as_array().into_iter().flatten().find(|c| {
+        // T2 also has a root component for non-manual actions, with no button transform.
+        // For a player's launch use the same component as the physical launch button.
+        c["type"] == "ActionSendInSpace"
+            && (group != "LaunchPlatform2" || c["fields"]["doNotProcessManualAction"].as_bool() != Some(true))
+    });
     let pose = component.map(|c| match field {
         Some(f) => &c["poses"][f]["position"],
         None => &c["pose"]["position"],
@@ -228,6 +233,25 @@ fn send_in_space(game: &mut Game, client: u64, object: u64) {
     send_in_space_using(game, client, object, game.rules.rockets.server_flight);
 }
 
+fn t2_rocket_at(game: &Game, platform: i32, spot: [f32; 3]) -> Option<i32> {
+    let planet = game.wos.get(&platform)?.planet_hash();
+    game.wos.values().find(|w| {
+        w.net.is_some() && w.is_placed() && w.planet_hash() == planet
+            && w.position.iter().zip(spot).map(|(a, b)| (a - b) * (a - b)).sum::<f32>() < 1.1920929e-7
+            && has_component(game, w.group, "MachineRocket")
+            && !has_component(game, w.group, "MachineDepartureRocket")
+    }).map(|w| w.id)
+}
+
+/// The T2's own autocrafter sends its finished orbital rocket without any player action.
+pub(crate) fn launch_ready_t2(game: &mut Game, platform: i32) -> bool {
+    let Some(net) = game.wos.get(&platform).and_then(|w| w.net) else { return false };
+    let Ok(spot) = send_pose(game, platform, Some("locationGameObject")) else { return false };
+    let Some(rocket) = t2_rocket_at(game, platform, spot) else { return false };
+    send_in_space(game, 0, net);
+    game.wos.get(&rocket).is_none_or(|w| !w.is_placed())
+}
+
 fn send_in_space_using(game: &mut Game, client: u64, object: u64, server_flight: bool) {
     let Some(platform) = wo_of(game, object) else { return };
     // GetComponentInChildren<ActionSendInSpace>() on anything else throws: no reply.
@@ -243,7 +267,12 @@ fn send_in_space_using(game: &mut Game, client: u64, object: u64, server_flight:
             return;
         }
     };
-    let Some(rocket) = object_at(game, spot) else {
+    let rocket = if game.data.groups[game.wos[&platform].group].id == "LaunchPlatform2" {
+        t2_rocket_at(game, platform, spot)
+    } else {
+        object_at(game, spot)
+    };
+    let Some(rocket) = rocket else {
         game.net.rpc(Target::Only(client), object, "ConstructibleProxy.SendInSpaceDisplayErrorClientRpc", &[]);
         return;
     };
