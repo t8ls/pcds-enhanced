@@ -862,6 +862,7 @@ mod tests {
 
 
     #[test]
+    #[ignore = "requires locally extracted game data; run explicitly for release validation"]
     fn release_bulk_transfer_filters_each_multislot_prefab() {
         let (mut g, _) = world().expect("game data required for inventory release check");
         let client = 1;
