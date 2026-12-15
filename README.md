@@ -35,7 +35,7 @@ Want to keep exploring the same world after the original host logs off? If you t
 | **Linux x86_64** | The [early public preview](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) needs **glibc 2.39+**. The newer test build starts on **Ubuntu 22.04** and is not yet a public download. |
 | **T2 launch platform** | Crafts on the pad and launches automatically. Tested with oxygen rockets, a blocked pad and a server restart. |
 | **Steam co-op** | The new package loaded an imported world as a system service and issued a Steam invite. A join/save/restart/rejoin on this exact build still needs a recorded end-to-end check. The host needs a local copy of The Planet Crafter **2.208** (Steam build **27285103**). |
-| **Live water following** | Optional in the newer build. The project server's local game-table corrections and configuration are not bundled. |
+| **Live water following** | Optional. The new installer reads the four missing water surfaces for Prime, Skeo and Toxicity from your local 2.208 game files; no extracted tables or server settings are bundled. |
 | **Native Windows x64** | Portable ZIP in development; no download yet. |
 
 In [test reports and questions](https://github.com/t8ls/pcds-enhanced/issues/9), include your distribution, the package build ID and the first step that failed. Success reports help too.

@@ -24,7 +24,7 @@ Envie de retrouver votre monde entre amis même quand la personne qui a lancé l
 | **Linux x86_64** | Le [premier aperçu public](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) nécessite **glibc 2.39 ou plus récent**. La nouvelle version de test démarre sous **Ubuntu 22.04** et n'est pas encore disponible publiquement. |
 | **Plateforme de lancement T2** | Fabrique la fusée sur la plateforme et la lance automatiquement. Testé avec des fusées à oxygène, une plateforme bloquée et un redémarrage. |
 | **Coop via Steam** | Le nouveau paquet a chargé un monde importé en tant que service système et a émis un code Steam. Il reste à confirmer sur cette version la connexion, la sauvegarde, le redémarrage et la reconnexion. L'hôte doit installer The Planet Crafter **2.208** (build Steam **27285103**) localement. |
-| **Suivi du niveau de l'eau** | Facultatif dans la nouvelle version. Les corrections locales des données du jeu et la configuration de notre serveur ne sont pas incluses. |
+| **Suivi du niveau de l'eau** | Facultatif. Le nouvel assistant lit les quatre surfaces d’eau manquantes de Prime, Skeo et Toxicity dans vos fichiers locaux du jeu 2.208. Les tables extraites et les réglages du serveur ne sont pas inclus. |
 | **Windows x64 natif** | ZIP portable en cours de préparation ; aucun téléchargement disponible. |
 
 Consultez le guide d'installation [en anglais](INSTALL.md) ou [en allemand](INSTALL.de.md). Dans le [fil de retours de test](https://github.com/t8ls/pcds-enhanced/issues/9), indiquez votre distribution, l'identifiant du paquet et l'étape où vous avez rencontré un problème. Dites-nous aussi si tout fonctionne !

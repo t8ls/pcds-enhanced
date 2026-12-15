@@ -72,7 +72,7 @@ while [[ "$guard" != / ]]; do
     (( (8#$bits & 0022) == 0 )) || admin_path_help
     guard=$(dirname -- "$guard")
 done
-state="$home/.local/share/pcds-test-2208-b8ea0605"
+state="$home/.local/share/pcds-preview-2208"
 [[ -f "$pkg/pcds-setup.sh" && -x "$pkg/pcds" && -f "$state/.ready" && -s "$state/world.json" ]] ||
     die "Die Welt zuerst als $account mit bash pcds-setup.sh einrichten. Der Admin-Installer installiert keine Spieldateien."
 # Root checks the unit, but never executes or sources files owned by the game account.

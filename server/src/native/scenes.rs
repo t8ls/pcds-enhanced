@@ -644,8 +644,60 @@ impl Ctx {
         Ok(self.graph.world(target)?.0)
     }
 
+    /// On Steam build 27285103 these four visual water surfaces are separate from the
+    /// WaterVolume's children. Read their real BoxColliders from the local scene instead
+    /// of treating nearby seawater, arbitrary meshes, or the energy volume as a surface.
+    fn water_surface_supplements(&mut self, scene: &str, water: &[Value]) -> Result<Vec<Value>, String> {
+        let pairs = surface_pairs_2208(scene);
+        if pairs.is_empty() {
+            return Ok(Vec::new());
+        }
+        let file = self.scene_file(scene)?;
+        pairs.iter().map(|&(index, collider_id, parent, moving)| {
+            let original = water.get(index).ok_or("missing original WaterVolume")?;
+            if !original["box"].is_null() || original["active"] != true {
+                return Err(format!("WaterVolume {index}: unexpected source"));
+            }
+            let collider = Id(file, collider_id);
+            let mut owners = self.graph.nodes.iter().filter(|(id, n)| {
+                id.0 == file && n.components.contains(&(collider, unity::BOX_COLLIDER))
+            }).map(|(id, _)| *id);
+            let node = owners.next().ok_or("missing water surface collider")?;
+            if owners.next().is_some() || self.name(node) != "ActionDrink&SurfaceWater&LayerWater"
+                || self.graph.parent(node).is_none_or(|id| self.name(id) != parent)
+                || !self.graph.active_in_hierarchy(node)
+            {
+                return Err(format!("water collider {collider_id}: unexpected object"));
+            }
+            let (_, col) = self.collider(collider)?;
+            let unity::Shape::Box { center, size } = col.shape else { return Err("water surface is not a box".into()) };
+            let (position, rotation, scale) = self.graph.world(node)?;
+            let root = original["root"]["position"].as_array().ok_or("missing WaterVolume root")?;
+            let paired = root.len() == 3 && root.iter().zip(position).all(|(a, b)| {
+                a.as_f64().is_some_and(|a| (a - f64::from(b)).abs() < 2.0)
+            });
+            if !col.enabled || !paired || rotation[0].abs() + rotation[2].abs() > 0.0001
+                || !center.iter().all(|v| v.is_finite())
+                || !size.iter().chain(scale.iter()).all(|v| v.is_finite() && *v > 0.0)
+            {
+                return Err(format!("water collider {collider_id}: unexpected geometry"));
+            }
+            let mut shape = self.pose(node)?;
+            shape.insert("center".into(), vector(center));
+            shape.insert("size".into(), vector(size));
+            let mut entry = original.clone();
+            entry["box"] = Value::Object(shape);
+            // Preserve all original volumes and their energy behaviour.
+            entry["ignoreForEnergyDetection"] = json!(true);
+            if moving {
+                entry["positioning"] = rising_surface_positioning(original)?;
+            }
+            Ok(entry)
+        }).collect()
+    }
+
     /// scenes/<planet>.json for a planet (its PlanetData asset).
-    pub fn planet_scenes(&mut self, assets: &Map<String, Value>, planet: &Value) -> Result<Value, String> {
+    pub fn planet_scenes(&mut self, assets: &Map<String, Value>, planet: &Value, build: &str) -> Result<Value, String> {
         let scene = planet["sceneName"].as_str().ok_or("PlanetData.sceneName")?;
         let files = self.planet_files(scene)?;
         let mut water = Vec::new();
@@ -660,6 +712,13 @@ impl Ctx {
             }
             for v in self.all_of(*f, "ToxicArea")? {
                 toxic.push(self.toxic_area(v)?);
+            }
+        }
+        if build == "b716e2b8b4916a63" {
+            let supplements = self.water_surface_supplements(scene, &water)?;
+            if !supplements.is_empty() {
+                eprintln!("read-game: {scene}: {} supplemental water surface(s) read from local colliders", supplements.len());
+                water.extend(supplements);
             }
         }
         let mut instances = Map::new();
@@ -684,6 +743,46 @@ impl Ctx {
             dump["toxicAreas"] = Value::Array(toxic);
         }
         Ok(dump)
+    }
+}
+
+/// WaterVolume ordinal in the existing scene walk, and its paired local scene collider.
+/// These references apply only to the verified build; no scene geometry is embedded.
+fn surface_pairs_2208(scene: &str) -> &'static [(usize, i64, &'static str, bool)] {
+    match scene {
+        "Planet-Prime" => &[(41, 13521, "WaterSmall", true)],
+        "Planet-Skeo" => &[(41, 34166, "GoodWorldWater", true)],
+        "Planet-Toxicity" => &[(8, 51447, "LittleLakes", false), (16, 51451, "WaterAmberdeadForest", false)],
+        _ => &[],
+    }
+}
+
+fn rising_surface_positioning(original: &Value) -> Result<Value, String> {
+    let entries = original["activators"].as_array().ok_or("missing WaterVolume activators")?;
+    let mut rising = entries.iter().filter(|v| {
+        let f = &v["fields"];
+        v["type"] == "WorldUnitPositioning" && f["changePosition"] == true
+            && matches!((f["startPosition"][1].as_f64(), f["endPosition"][1].as_f64()), (Some(a), Some(b)) if a < b)
+    });
+    let candidate = rising.next().ok_or("missing rising water positioning")?;
+    if rising.next().is_some() {
+        return Err("ambiguous rising water positioning".into());
+    }
+    Ok(candidate["fields"].clone())
+}
+
+#[cfg(test)]
+mod water_surface_tests {
+    use super::*;
+    #[test]
+    fn only_a_unique_rising_water_activator_is_used() {
+        let fields = json!({"changePosition":true,"startPosition":[0,1,0],"endPosition":[0,2,0]});
+        let moving = json!({"type":"WorldUnitPositioning","fields": fields});
+        let flat = json!({"type":"WorldUnitPositioning","fields":{"changePosition":true,"startPosition":[0,2,0],"endPosition":[0,2,0]}});
+        assert_eq!(rising_surface_positioning(&json!({"activators":[flat.clone(), moving.clone()]})).unwrap(), fields);
+        assert!(rising_surface_positioning(&json!({"activators":[flat]})).is_err());
+        assert!(rising_surface_positioning(&json!({"activators":[moving.clone(), moving]})).is_err());
+        assert!(surface_pairs_2208("Planet-Aqualis").is_empty());
     }
 }
 
