@@ -12,6 +12,8 @@ use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::fs::FileExt;
 #[cfg(unix)]
 use std::os::unix::net::UnixStream as Stream;
+#[cfg(all(test, unix))]
+use std::os::unix::net::UnixStream;
 #[cfg(unix)]
 pub use std::os::fd::{OwnedFd, RawFd};
 #[cfg(windows)]
