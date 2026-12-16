@@ -51,7 +51,7 @@ run_world() {
     printf 'Starte dieselbe Welt: %s\n' "$state/world.json"
     printf 'Der Joincode erscheint im Log. Im Terminal speichert und beendet Strg+C den Server.\n'
     exec \
-      env -u PCDS_STEAM_TOKEN PCDS_DEV=water-follow PCDS_HOME="$state" PCDS_STEAM=on PCDS_LISTEN=off PCDS_ADMIN=off \
+      env -u PCDS_STEAM_TOKEN LD_LIBRARY_PATH="$pkg" PCDS_DEV=water-follow PCDS_HOME="$state" PCDS_STEAM=on PCDS_LISTEN=off PCDS_ADMIN=off \
       "$pkg/pcds" serve "$state/data/2.210" "$state/world.json"
 }
 install_service() {
