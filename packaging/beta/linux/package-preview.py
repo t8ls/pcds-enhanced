@@ -37,20 +37,20 @@ def main():
         parser.error('binary does not match the recorded SHA-256')
     if not runtime.startswith(b'\x7fELF\x02\x01') or runtime[18:20] != b'\x3e\x00':
         parser.error('expected a Linux x86-64 ELF executable')
-    helper = (here / 'prepare-steam-api.sh').read_bytes()
+    helper = (here / 'prepare-steam-api.sh').read_text(encoding='utf-8').encode()
     label = f'{args.version}-{commit[:12]}'
     prefix = f'pcds-enhanced-{args.version}-tpc2.210-steam27444506-g{commit[:12]}'
     source_name = prefix + '-source.tar.gz'
     runtime_name = prefix + '-linux-x86_64.zip'
     source = gzip.compress(git(root, 'archive', '--format=tar', f'--prefix={prefix}/', commit), mtime=0)
     # Copy the existing upstream linking permission verbatim, not a new grant.
-    readme = (root / 'README.upstream.md').read_text()
+    readme = (root / 'README.upstream.md').read_text(encoding='utf-8')
     permission = next(p for p in readme.split('\n\n') if p.startswith('As an additional permission under section 7'))
     files = {'pcds': runtime, 'prepare-steam-api.sh': helper,
              'STEAMWORKS-LINKING-EXCEPTION.txt': (permission + '\n').encode()}
     for name in ('pcds-install-service.sh', 'START-HERE.de.txt', 'PREVIEW.md'):
-        files[name] = (here / name).read_bytes()
-    setup = (here / 'pcds-setup.sh').read_text()
+        files[name] = (here / name).read_text(encoding='utf-8').encode()
+    setup = (here / 'pcds-setup.sh').read_text(encoding='utf-8')
     for key, value in {'PCDS_BINARY_SHA': digest(runtime), 'STEAM_HELPER_SHA': digest(helper),
                        'PCDS_BUILD_LABEL': label}.items():
         marker = f'@{key}@'
@@ -58,11 +58,11 @@ def main():
             raise SystemExit(f'Expected exactly one {marker}')
         setup = setup.replace(marker, value)
     files['pcds-setup.sh'] = setup.encode()
-    update = (here / 'update.sh').read_text()
+    update = (here / 'update.sh').read_text(encoding='utf-8')
     if update.count('@PCDS_BINARY_SHA@') != 1:
         raise SystemExit('Expected exactly one update binary marker')
     files['update.sh'] = update.replace('@PCDS_BINARY_SHA@', digest(runtime)).encode()
-    files['launcher-2210.sh'] = (here / 'launcher-2210.sh').read_bytes()
+    files['launcher-2210.sh'] = (here / 'launcher-2210.sh').read_text(encoding='utf-8').encode()
     for name in ('INSTALL.md', 'INSTALL.de.md', 'LICENSE', 'THIRD_PARTY_LICENSES'):
         files[name] = (root / name).read_bytes()
     files['web/index.html'] = (root / 'server/web/index.html').read_bytes()
