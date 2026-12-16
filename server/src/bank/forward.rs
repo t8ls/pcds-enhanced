@@ -37,15 +37,14 @@ pub(super) fn forward_ops(game: &Game, link: &mut Link, last: &mut Option<Ops>) 
 mod tests {
     use super::*;
     use crate::game;
-    use std::os::unix::net::UnixStream;
 
     /// The rules the front acts on go to it once, and again only when they change.
     #[test]
     fn the_rules_the_front_acts_on_are_sent_once_and_when_they_change() {
         let Some(mut game) = game::test_game(game::tests::save()) else { return };
-        let (a, b) = UnixStream::pair().unwrap();
+        let (a, b) = ipc::test_stream_pair();
         a.set_nonblocking(true).unwrap();
-        let (mut front, mut bank) = (Link::new(a), Link::new(b));
+        let (mut front, mut bank) = (Link::with_blocking(a, false), Link::with_blocking(b, true));
         let mut last = None;
         forward_ops(&game, &mut bank, &mut last);
         forward_ops(&game, &mut bank, &mut last);

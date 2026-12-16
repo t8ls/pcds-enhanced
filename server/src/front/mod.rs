@@ -353,9 +353,7 @@ mod tests {
 
     #[cfg(windows)]
     pub(super) fn fake_bank(name: &str) -> (Bank, Link) {
-        let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
-        let theirs = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-        let (ours, _) = listener.accept().unwrap();
+        let (ours, theirs) = ipc::test_stream_pair();
         ours.set_nonblocking(true).unwrap();
         let child = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "front::tests::bank_test_child", "--ignored"])

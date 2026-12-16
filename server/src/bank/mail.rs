@@ -154,16 +154,15 @@ fn post_in_order(game: &mut Game, approved: &mut HashSet<u64>, mail: &mut crate:
 mod tests {
     use super::*;
     use crate::game;
-    use std::os::unix::net::UnixStream;
 
     /// A client that is no player yet gets its world and LOADING_ALLOWANCE more, then is
     /// dropped; a player has no such bound.
     #[test]
     fn a_client_that_never_becomes_a_player_is_sent_its_world_and_a_bound() {
         let Some(mut game) = game::test_game(game::tests::save()) else { return };
-        let (ours, mut theirs) = UnixStream::pair().unwrap();
+        let (ours, mut theirs) = ipc::test_stream_pair();
         std::thread::spawn(move || std::io::copy(&mut theirs, &mut std::io::sink()));
-        let mut link = Link::new(ours);
+        let mut link = Link::with_blocking(ours, true);
         let (mut approved, mut mail, mut loading) = (HashSet::new(), Default::default(), HashMap::new());
         game::tests::approve(&mut game, 1);
         game::tests::join(&mut game, 2, "Ann");
@@ -245,9 +244,9 @@ mod tests {
     /// the bank with it): its client is told why and dropped; the link goes on.
     #[test]
     fn a_batch_over_the_frame_limit_drops_its_client_not_the_bank() {
-        let (a, b) = UnixStream::pair().unwrap();
+        let (a, b) = ipc::test_stream_pair();
         a.set_nonblocking(true).unwrap();
-        let (mut front, mut bank) = (Link::new(a), Link::new(b));
+        let (mut front, mut bank) = (Link::with_blocking(a, false), Link::with_blocking(b, true));
         let mut mail: crate::idmap::FxHashMap<u64, wire::Batch> = Default::default();
         mail.entry(4).or_default().push(protocol::RPC, &vec![0; ipc::MAX_FRAME]);
         mail.entry(5).or_default().push(protocol::RPC, b"small");

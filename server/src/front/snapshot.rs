@@ -3,7 +3,6 @@
 //! (`<save>.snapshot`) when it stops with no bank to save the world.
 
 use crate::ipc::OwnedFd;
-#[cfg(unix)]
 use std::path::Path;
 use std::time::SystemTime;
 

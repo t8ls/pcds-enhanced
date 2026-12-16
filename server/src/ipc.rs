@@ -651,6 +651,19 @@ pub fn read_memfd(fd: &OwnedFd) -> std::io::Result<Vec<u8>> {
     Ok(buf)
 }
 
+#[cfg(test)]
+pub(crate) fn test_stream_pair() -> (Stream, Stream) {
+    #[cfg(unix)]
+    return Stream::pair().unwrap();
+    #[cfg(windows)]
+    {
+        let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let theirs = Stream::connect(listener.local_addr().unwrap()).unwrap();
+        let (ours, _) = listener.accept().unwrap();
+        (ours, theirs)
+    }
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
