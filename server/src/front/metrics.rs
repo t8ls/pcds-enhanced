@@ -117,6 +117,7 @@ pub(super) fn reaped_children_cpu() -> f64 {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn the_process_is_measured_from_the_kernel() {
         assert!(process()["cpuSeconds"].as_f64().is_some() && process()["memoryBytes"].as_u64().unwrap() > 0);
