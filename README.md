@@ -1,6 +1,6 @@
 # PCDS Enhanced
 
-**English** · [Deutsch](README.de.md) · [Français](README.fr.md) · [Linux Preview 3](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.3) · [Test reports and questions](https://github.com/t8ls/pcds-enhanced/issues/9)
+**English** · [Deutsch](README.de.md) · [Français](README.fr.md) · [Linux Preview 4](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.4) · [Test reports and questions](https://github.com/t8ls/pcds-enhanced/issues/9)
 
 A community fork of [Planet Crafter Dedicated Server (PCDS)](https://github.com/perara/planet-crafter-dedicated-server) for running a shared world that stays available when the person who started it logs off. Our beta targets **The Planet Crafter 2.210** (Steam build **27444506**) and keeps players on the **unmodified Steam client**.
 
@@ -26,9 +26,9 @@ Start with a **copy** of your vanilla save and keep the original as a backup. Us
 
 ## Try the 2.210 beta
 
-Want to try Linux? **Unpack → run `bash pcds-setup.sh` → join with Steam.** The [installation guide](INSTALL.md) covers an existing game folder, SteamCMD, save copies and an optional system service. [Download Linux Preview 3](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.3) and unpack it into a new directory.
+Want to try Linux? **Unpack → run `bash pcds-setup.sh` → join with Steam.** The [installation guide](INSTALL.md) covers an existing game folder, SteamCMD, save copies and an optional system service. [Download Linux Preview 4](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.4) and unpack it into a new directory.
 
-Want to keep exploring the same world after the original host logs off? If you try Linux Preview 3, start with a fresh test world and tell us how far you get. Your players can use their normal Steam client.
+Want to keep exploring the same world after the original host logs off? If you try Linux Preview 4, start with a fresh test world and tell us how far you get. Your players can use their normal Steam client.
 
 | Test track | Status |
 | --- | --- |

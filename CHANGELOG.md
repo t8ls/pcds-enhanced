@@ -21,7 +21,7 @@ Every release has two parts a reader can rely on:
 
 ### Compatibility
 
-* Linux Preview 3 targets The Planet Crafter 2.210 (Steam build 27444506).
+* Linux Preview 4 targets The Planet Crafter 2.210 (Steam build 27444506).
   The extractor recognizes this exact build and reads the four supplemental
   water surfaces from local game files. The wizard enables live water following.
 * The T2 launch message now carries the spawned rocket's network ID on 2.210.
@@ -31,6 +31,9 @@ Every release has two parts a reader can rely on:
 
 ### Fixed
 
+* Interplanetary departures on 2.210 now use the correct travel value, not
+  a Magnetaris ending. Aqualis to Skeo, save/restart and Steam rejoin with
+  cargo were verified on Linux.
 * The T2 launch platform now takes an ordered orbital rocket's ingredients from the
   range around its crafting screen and crafts onto the pad, not into an inventory.
   It then launches the rocket automatically. An occupied pad does not consume
