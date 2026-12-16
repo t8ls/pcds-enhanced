@@ -172,6 +172,7 @@ impl Front {
         if let Some(peak) = self.queue.settled(waiting) {
             info!("memory: {} MiB waited for the game at most; given back to the system", peak >> 20);
             // SAFETY: malloc_trim only returns free memory to the system.
+            #[cfg(unix)]
             unsafe { libc::malloc_trim(0) };
         }
     }

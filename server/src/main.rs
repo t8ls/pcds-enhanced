@@ -78,6 +78,7 @@ mod bincodec;
 mod compact;
 mod clock;
 mod chathooks;
+#[cfg(unix)]
 mod cli;
 #[cfg(test)]
 mod coverage;
@@ -110,6 +111,8 @@ mod handoff;
 mod hooks;
 mod instances;
 mod inventories;
+#[cfg(windows)]
+mod ipc_windows_spawn;
 mod ipc;
 mod load;
 mod logistics;
@@ -443,7 +446,13 @@ fn main() {
                 println!("game tables {}", tables(dir).0.game_version);
             }
         }
+        #[cfg(unix)]
         _ => cli::run(&args[1..]),
+        #[cfg(windows)]
+        _ => {
+            eprintln!("Windows preview commands: serve DATA_DIR SAVE.json; new-save SAVE.json DATA_DIR; read-game GAME_DIR OUT_DIR; --version");
+            std::process::exit(2);
+        },
     }
 }
 

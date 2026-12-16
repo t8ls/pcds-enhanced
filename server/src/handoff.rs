@@ -111,6 +111,9 @@ fn in_parallel<I: Sync, O: Send>(items: &[I], work: impl Fn(&I) -> O + Sync) -> 
 }
 
 /// The CPU time of the calling thread, in ms (the host is shared: wall time is not the code's).
+#[cfg(windows)]
+fn thread_cpu_ms() -> f64 { 0.0 }
+#[cfg(unix)]
 fn thread_cpu_ms() -> f64 {
     let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
     // SAFETY: a valid timespec for the call's duration.
@@ -229,7 +232,7 @@ pub fn snapshot_timed(g: &mut Game, w: &mut impl std::io::Write, phases: &mut Ve
 
 /// The state in a sealed memfd, as the old bank sends it to the new one; the milliseconds of
 /// its steps are appended to `phases` (flipbench).
-pub fn snapshot_memfd(g: &mut Game, phases: &mut Vec<(&'static str, f64)>) -> Result<std::os::fd::OwnedFd, String> {
+pub fn snapshot_memfd(g: &mut Game, phases: &mut Vec<(&'static str, f64)>) -> Result<crate::ipc::OwnedFd, String> {
     crate::ipc::memfd("pcds-snapshot", |w| snapshot_timed(g, w, phases))
 }
 

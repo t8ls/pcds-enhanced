@@ -22,7 +22,7 @@
 //! flip's outcome is recorded as failed. The world stands from HANDOFF to READY only (tens of
 //! milliseconds). Recovering is the same hand-over without an old bank: the live one died.
 
-use std::os::fd::OwnedFd;
+use crate::ipc::OwnedFd;
 use std::time::{Duration, Instant, SystemTime};
 
 use super::bank_link::{hello_of, Bank};

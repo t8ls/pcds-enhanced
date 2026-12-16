@@ -3,7 +3,9 @@
 //! snapshot of the bank before it), READY with what the restore took, and the loop (serve.rs).
 //! The PCDS_DEV=bank-fail=WHAT switches (mod.rs) are tests of the front's side of this.
 
+#[cfg(unix)]
 use std::os::fd::FromRawFd;
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
@@ -14,6 +16,10 @@ use crate::msg::{self, Hello, Ready};
 
 /// The page faults this process (all its threads) has had without reading a disk: a restore into
 /// a new process touches every page of the world for the first time.
+#[cfg(windows)]
+fn minor_faults() -> u64 { 0 }
+
+#[cfg(unix)]
 fn minor_faults() -> u64 {
     // SAFETY: getrusage fills the struct it is given.
     let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
@@ -62,6 +68,7 @@ pub fn run(args: &[String]) {
     // What the start freed (the save's JSON, a snapshot's text, the tables' text) goes back to
     // the system, not to sit in the process.
     // SAFETY: malloc_trim only returns free memory to the system.
+    #[cfg(unix)]
     unsafe { libc::malloc_trim(0) };
     ready(&mut link, &took);
     serve::Bank { game, link, save_path: save_path.clone(), build_id, data_dir: dir.clone() }.serve();
@@ -69,6 +76,15 @@ pub fn run(args: &[String]) {
 
 /// The front's end of the socket (PCDS_IPC_FD). Ctrl-C and SIGTERM are the front's: it tells this
 /// bank to save and stop.
+#[cfg(windows)]
+fn open_link() -> Link {
+    crate::ipc_windows_spawn::connect().unwrap_or_else(|e| {
+        error!("pcds bank: {e}");
+        std::process::exit(2)
+    })
+}
+
+#[cfg(unix)]
 fn open_link() -> Link {
     // SAFETY: plain signal dispositions, set before any other thread exists.
     unsafe {

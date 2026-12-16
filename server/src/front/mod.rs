@@ -43,7 +43,7 @@
 //! | `chat_hooks` | the chat feed, its worker (webhooks, exec) and its endpoints |
 
 use std::net::SocketAddr;
-use std::os::fd::OwnedFd;
+use crate::ipc::OwnedFd;
 use std::path::PathBuf;
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -288,7 +288,7 @@ impl Front {
                 flip.relay_at = ipc::now_ns();
             }
             self.net.flush(frame || sent);
-            let mut fds = [-1; 3];
+            let mut fds = [ipc::INVALID_FD; 3];
             let mut out = [false; 3];
             let mut n = 0;
             if let Some(fd) = self.net.fd() {

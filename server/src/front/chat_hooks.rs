@@ -291,6 +291,12 @@ fn post(agent: &ureq::Agent, url: &str, body: &str, secret: Option<&str>, retrie
 /// whole environment: the server's holds the admin and Steam tokens) with the event's JSON and
 /// a newline on stdin; its output, trimmed, is the reply. Past the timeout its whole group is
 /// killed, so a program that started others leaks none of them.
+#[cfg(windows)]
+fn exec(_: &[String], _: &str, _: Duration) -> Result<String, String> {
+    Err("external chat commands are not supported on Windows; use an HTTPS webhook".into())
+}
+
+#[cfg(unix)]
 fn exec(argv: &[String], body: &str, timeout: Duration) -> Result<String, String> {
     use std::io::Read;
     use std::os::unix::process::CommandExt;

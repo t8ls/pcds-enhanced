@@ -535,6 +535,12 @@ impl SaveFile {
 /// banks may write at once, as when the front ends during a flip): each rename moves one whole
 /// file over the path. The file keeps its mode (a chmod 600 holds); a new one is 0600
 /// (rules.json and access.json hold the chat secret and webhook URLs).
+#[cfg(windows)]
+pub fn write_atomic(path: &str, bytes: &[u8]) -> std::io::Result<()> {
+    crate::util::replace_file(Path::new(path), bytes, 0o600).map_err(std::io::Error::other)
+}
+
+#[cfg(unix)]
 pub fn write_atomic(path: &str, bytes: &[u8]) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -569,6 +575,11 @@ pub fn write_atomic(path: &str, bytes: &[u8]) -> std::io::Result<()> {
 
 /// Removes what write_atomic left in `dir` when its process died mid-write: <name>.<pid>-<n>.tmp
 /// of a pid that no longer runs.
+#[cfg(windows)]
+pub fn sweep(_: &Path) {
+    // Conservatively leave interrupted write siblings instead of guessing that Windows PIDs are stale.
+}
+#[cfg(unix)]
 pub fn sweep(dir: &Path) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for name in entries.flatten().map(|e| e.file_name().to_string_lossy().to_string()) {

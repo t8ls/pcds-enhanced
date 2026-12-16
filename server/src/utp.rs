@@ -590,7 +590,13 @@ impl Utp {
     }
 
     /// The socket, for a caller that waits on it together with other descriptors.
-    pub fn fd(&self) -> std::os::fd::RawFd {
+    #[cfg(windows)]
+    pub fn fd(&self) -> crate::ipc::RawFd {
+        use std::os::windows::io::AsRawSocket;
+        self.socket.as_raw_socket()
+    }
+    #[cfg(unix)]
+    pub fn fd(&self) -> crate::ipc::RawFd {
         use std::os::fd::AsRawFd;
         self.socket.as_raw_fd()
     }

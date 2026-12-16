@@ -221,6 +221,7 @@ fn ask(program: &Path) -> Result<BankInfo, Asked> {
     let mut tries = 0;
     let mut child = loop {
         match command.spawn() {
+            #[cfg(unix)]
             Err(e) if e.raw_os_error() == Some(libc::ETXTBSY) && tries < 20 => {
                 tries += 1;
                 std::thread::sleep(Duration::from_millis(50));
@@ -245,6 +246,11 @@ fn ask(program: &Path) -> Result<BankInfo, Asked> {
 /// bank, asked what it is, and only then moved over the bank. `live`: the running bank's HELLO,
 /// for a release that is to take over its world (a hot update); None for an install while the
 /// server is stopped. Err leaves the bank as it was.
+#[cfg(windows)]
+pub fn install(_: &Release, _: &Path, _: &str, _: Option<&BankInfo>) -> Result<BankInfo, String> {
+    Err("the Linux bank installer is not available on Windows; stop and replace the portable package".into())
+}
+#[cfg(unix)]
 pub fn install(release: &Release, banks: &Path, bank: &str, live: Option<&BankInfo>) -> Result<BankInfo, String> {
     if !BANKS.contains(&bank) {
         return Err(format!("no bank {bank}"));
@@ -268,6 +274,9 @@ pub fn install(release: &Release, banks: &Path, bank: &str, live: Option<&BankIn
 /// install at once. Released when the file is dropped. Only renames and small writes happen
 /// under it (the front takes it on its loop at a flip): downloads and unpacking go beside the
 /// banks under names of their own process (staging).
+#[cfg(windows)]
+pub fn lock(_: &Path) -> Result<std::fs::File, String> { Err("bank installation is not available on Windows".into()) }
+#[cfg(unix)]
 pub fn lock(banks: &Path) -> Result<std::fs::File, String> {
     use std::os::fd::AsRawFd;
     let path = banks.join(".lock");
@@ -290,6 +299,7 @@ pub fn staging(banks: &Path, bank: &str) -> std::path::PathBuf {
 }
 
 /// What an install of a process that is gone left beside the banks (it crashed mid-way).
+#[cfg(unix)]
 fn sweep(banks: &Path) {
     for entry in std::fs::read_dir(banks).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
@@ -388,6 +398,7 @@ fn put_with(banks: &Path, bank: &str, new: &Path, sync: impl Fn(&Path) -> std::i
     sync(banks).map_err(|e| format!("{}: could not be flushed to disk: {e} (the bank is installed)", banks.display()))
 }
 
+#[cfg(unix)]
 fn unpack(release: &Release, new: &Path) -> Result<BankInfo, String> {
     let tag = &release.tag;
     let http = agent(release.local);
@@ -432,6 +443,7 @@ fn unpack(release: &Release, new: &Path) -> Result<BankInfo, String> {
 /// Err names the first thing under `dir` that is neither a plain file nor a folder (a link, a
 /// device, a fifo) or is a file with more than one name (a hard link in the tarball, which tar
 /// extracts as a second name of the same file): a link in a bank could point the server anywhere.
+#[cfg(unix)]
 fn plain_files(root: &Path, dir: &Path) -> Result<(), String> {
     use std::os::unix::fs::MetadataExt;
     for entry in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {

@@ -38,6 +38,9 @@ pub(super) fn traffic() -> Value {
 
 /// CPU time used so far and memory held now, asked of the kernel when the page asks (no
 /// sampling in the loop).
+#[cfg(windows)]
+pub(super) fn process() -> Value { json!({"cpuSeconds": null, "memoryBytes": null}) }
+#[cfg(unix)]
 pub(super) fn process() -> Value {
     // SAFETY: getrusage only fills the struct it is given.
     let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
@@ -48,6 +51,9 @@ pub(super) fn process() -> Value {
 }
 
 /// The CPU time and memory of another process of this user (a bank), from /proc.
+#[cfg(windows)]
+pub fn process_of(_: u32) -> (f64, u64) { (0.0, 0) }
+#[cfg(unix)]
 pub fn process_of(pid: u32) -> (f64, u64) {
     // SAFETY: sysconf only reads.
     let ticks = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as f64;
@@ -94,6 +100,9 @@ pub fn flip_memory(live_bank: u64, cgroup: Option<(u64, u64)>) -> Result<(), Str
 }
 
 /// The CPU time of the children this process has reaped (banks that ended).
+#[cfg(windows)]
+pub(super) fn reaped_children_cpu() -> f64 { 0.0 }
+#[cfg(unix)]
 pub(super) fn reaped_children_cpu() -> f64 {
     // SAFETY: getrusage only fills the struct it is given.
     let mut usage: libc::rusage = unsafe { std::mem::zeroed() };

@@ -2,7 +2,7 @@
 //! bank restarts from when it is newer than the save, and which the front leaves beside the save
 //! (`<save>.snapshot`) when it stops with no bank to save the world.
 
-use std::os::fd::OwnedFd;
+use crate::ipc::OwnedFd;
 use std::path::Path;
 use std::time::SystemTime;
 
