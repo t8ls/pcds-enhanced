@@ -415,6 +415,7 @@ mod tests {
 
     /// Flip 1 timed out and the old bank was told to go on; its late snapshot comes while
     /// flip 2 waits for its own: dropped, and flip 2 takes only the snapshot of its HANDOFF.
+    #[cfg(unix)]
     #[test]
     fn a_flip_takes_only_the_snapshot_of_its_own_handoff() {
         let mut front = test_front();

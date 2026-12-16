@@ -628,7 +628,7 @@ pub fn describe(banks: &Path) -> Value {
     v
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub mod tests {
     use super::*;
     use std::io::{BufRead, BufReader, Write};

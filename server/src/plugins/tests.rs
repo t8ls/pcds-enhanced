@@ -807,6 +807,7 @@ fn asking_the_world_again_and_again_is_paid_for_in_fuel() {
 
 // ---- files in a plugin's folder that are not files (security review v0.7+) ------------------------
 
+#[cfg(unix)]
 fn mkfifo(path: &Path) {
     let c = std::ffi::CString::new(path.to_str().unwrap()).unwrap();
     // SAFETY: mkfifo with a NUL-terminated path that lives through the call.
@@ -815,6 +816,7 @@ fn mkfifo(path: &Path) {
 
 /// Runs `f` on a thread and says whether it came back within `within`; a thread that does not is
 /// left blocked (the test process ends it).
+#[cfg(unix)]
 fn returns_within<T: Send + 'static>(within: Duration, f: impl FnOnce() -> T + Send + 'static) -> Option<T> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || drop(tx.send(f())));
@@ -826,6 +828,7 @@ fn returns_within<T: Send + 'static>(within: Duration, f: impl FnOnce() -> T + S
 /// every few seconds: a named pipe where a file should be must not hold the game up for ever, and
 /// a device that reads without end (a link to /dev/zero has size 0) must not be read to the end.
 #[test]
+#[cfg(unix)]
 fn a_plugin_folder_with_a_pipe_or_a_device_in_place_of_a_file_does_not_hold_the_host() {
     for victim in ["plugin.sig", "plugin.wasm", "plugin.toml"] {
         let dir = fresh_dir("fifo");

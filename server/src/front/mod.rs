@@ -338,10 +338,12 @@ impl Front {
 mod tests {
     use super::*;
     use crate::ipc::Link;
+    #[cfg(unix)]
     use std::os::unix::net::UnixStream;
     use std::process::Command;
 
     /// A bank on one end of a socket pair (a sleeping process stands in for its program).
+    #[cfg(unix)]
     pub(super) fn fake_bank(name: &str) -> (Bank, Link) {
         let (ours, theirs) = UnixStream::pair().unwrap();
         ours.set_nonblocking(true).unwrap();
@@ -349,10 +351,30 @@ mod tests {
         (Bank { name: name.into(), child, link: Link::new(ours), hello: None, started: Instant::now(), heard: Instant::now() }, Link::new(theirs))
     }
 
+    #[cfg(windows)]
+    pub(super) fn fake_bank(name: &str) -> (Bank, Link) {
+        let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let theirs = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (ours, _) = listener.accept().unwrap();
+        ours.set_nonblocking(true).unwrap();
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "front::tests::bank_test_child", "--ignored"])
+            .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).spawn().unwrap();
+        (Bank { name: name.into(), child, link: Link::with_blocking(ours, false), hello: None, started: Instant::now(), heard: Instant::now() }, Link::with_blocking(theirs, true))
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "process fixture invoked directly by fake_bank"]
+    fn bank_test_child() {
+        std::thread::sleep(Duration::from_secs(30));
+    }
+
     pub(super) fn test_front() -> Front {
         Front::new("data", "/nonexistent/world.json", None, None, 0, Arc::new(AtomicBool::new(false)))
     }
 
+    #[cfg(unix)]
     pub(super) fn snapshot_fd(text: &str) -> OwnedFd {
         ipc::memfd("test", |w| std::io::Write::write_all(w, text.as_bytes()).map_err(|e| e.to_string())).unwrap()
     }
@@ -380,6 +402,9 @@ mod tests {
         let (bank, _theirs) = fake_bank("b");
         front.next = Some(bank);
         assert!(!front.quiet());
+        let mut child = front.next.take().unwrap().child;
+        let _ = child.kill();
+        let _ = child.wait();
     }
 }
 

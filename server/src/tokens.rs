@@ -281,8 +281,11 @@ mod tests {
         assert_eq!((made.scopes.clone(), made.rate_per_minute, made.id.len()), (scopes(&["chat.send", "events.read"]), DEFAULT_RATE, 8));
         let file = std::fs::read_to_string(d.join(FILE)).unwrap();
         assert!(!file.contains(&token) && file.contains(&made.hash), "{file}");
-        use std::os::unix::fs::PermissionsExt;
-        assert_eq!(std::fs::metadata(d.join(FILE)).unwrap().permissions().mode() & 0o777, 0o600);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(d.join(FILE)).unwrap().permissions().mode() & 0o777, 0o600);
+        }
         // A listing has everything but the hash.
         let listed = made.public().to_string();
         assert!(!listed.contains(&made.hash) && listed.contains("relay"), "{listed}");

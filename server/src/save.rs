@@ -814,6 +814,7 @@ mod tests {
 
     /// A leftover of an earlier process with this pid and a counter value is not a reason to
     /// fail a write (containers start with the same pid every time), and it is not overwritten.
+    #[cfg(unix)]
     #[test]
     fn a_leftover_temporary_file_of_the_same_pid_does_not_fail_the_write() {
         let dir = std::env::temp_dir().join(format!("pcds-write-leftover-{}", std::process::id()));
@@ -831,6 +832,7 @@ mod tests {
 
     /// A file keeps its mode across writes, a new one is 0600, and the sweep removes only what
     /// writers that ended left.
+    #[cfg(unix)]
     #[test]
     fn writes_keep_the_mode_and_dead_writers_leftovers_are_swept() {
         use std::os::unix::fs::PermissionsExt;
@@ -861,6 +863,7 @@ mod tests {
 
     /// A path that is a link to a file of another mode (a planted /tmp/pcds-<pid>-... in front of
     /// the fallback snapshot, say) must not lend that file's mode to the world written over it.
+    #[cfg(unix)]
     #[test]
     fn a_link_in_the_way_does_not_lend_its_targets_mode() {
         use std::os::unix::fs::PermissionsExt;
@@ -1110,6 +1113,7 @@ mod tests {
 
     /// A backup cut short (by a file size limit here, as by a full disk) leaves nothing under a
     /// backup's name: the next save makes one again. In a child: the limit is per process.
+    #[cfg(unix)]
     #[test]
     fn a_cut_short_backup_is_not_kept() {
         use std::os::unix::process::CommandExt;
