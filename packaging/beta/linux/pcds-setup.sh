@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# First setup for the pinned Linux 2.208 preview package. Service setup is an explicit opt-in.
+# First setup for the pinned Linux 2.210 preview package. Service setup is an explicit opt-in.
 set -euo pipefail
 umask 077
 export LC_ALL=C
@@ -22,7 +22,7 @@ case "$mode" in
 esac
 pkg=$(cd -- "$(dirname -- "$0")" && pwd -P)
 cd -- "$pkg"
-state="$HOME/.local/share/pcds-preview-2208"
+state="$HOME/.local/share/pcds-preview-2210"
 if [[ "$mode" == where ]]; then printf '%s\n' "$state"; exit 0; fi
 [[ "$(id -u)" != 0 ]] || die 'Bitte unter deinem normalen Serverkonto starten, nicht als root.'
 [[ -f ./pcds && -f ./prepare-steam-api.sh ]] || die 'Assistent und pcds müssen im selben Paketordner liegen.'
@@ -36,13 +36,14 @@ steam_runtime() {
       die "Steam-Laufzeit fehlt: steamclient.so neben pcds oder unter \$HOME/.steam/sdk64/. Das ist eine andere Datei als libsteam_api.so."
 }
 run_world() {
-    [[ -d "$state" && ! -L "$state" && -f "$state/.ready" && -s "$state/world.json" && -f "$state/data/2.208/netdata.json" ]] ||
+    [[ -d "$state" && ! -L "$state" && -f "$state/.ready" && -s "$state/world.json" && -f "$state/data/2.210/netdata.json" ]] ||
       die 'Keine eingerichtete Testwelt. Zuerst bash pcds-setup.sh aufrufen.'
     [[ -f "$state/.water-surfaces-v1" ]] ||
       die 'Diese Testwelt hat noch keine geprüften Wassertabellen. Spielstand sichern und mit dem passenden Vorschaupaket in einer getrennten Installation importieren.'
     steam_runtime
     command -v flock >/dev/null || die 'flock fehlt (Paket util-linux).'
-    exec 9>"$state/.run.lock"
+    [[ ! -L "$state/.run.lock" ]] || die "Lockdatei ist ein Link."
+    exec 9>>"$state/.run.lock"
     if ! flock -n 9; then
         printf '%s\n' 'PCDS: Diese Welt läuft schon. Beende zuerst den Terminalserver mit Strg+C oder stoppe den laufenden Dienst. Die Lockdatei nicht löschen.' >&2
         exit 75
@@ -50,8 +51,8 @@ run_world() {
     printf 'Starte dieselbe Welt: %s\n' "$state/world.json"
     printf 'Der Joincode erscheint im Log. Im Terminal speichert und beendet Strg+C den Server.\n'
     exec \
-      env -u PCDS_STEAM_TOKEN -u PCDS_DEV PCDS_HOME="$state" PCDS_STEAM=on PCDS_LISTEN=off PCDS_ADMIN=off \
-      "$pkg/pcds" serve "$state/data/2.208" "$state/world.json"
+      env -u PCDS_STEAM_TOKEN PCDS_DEV=water-follow PCDS_HOME="$state" PCDS_STEAM=on PCDS_LISTEN=off PCDS_ADMIN=off \
+      "$pkg/pcds" serve "$state/data/2.210" "$state/world.json"
 }
 install_service() {
     [[ -d "$state" && ! -L "$state" && -f "$state/.ready" && -s "$state/world.json" ]] ||
@@ -64,7 +65,7 @@ install_service() {
     systemctl --user show-environment >/dev/null 2>&1 || die 'Kein systemd-Benutzerbus. Direkt als Servernutzer per SSH anmelden und service erneut aufrufen, oder mit run im Terminal starten. Keine erneute Einrichtung nötig.'
     [[ ! "$pkg" =~ [[:cntrl:]%] && "$pkg" != *'"'* && "$pkg" != *'\'* && "$pkg" != *'$'* ]] ||
       die 'Dieser Paketpfad ist für die Diensteinrichtung nicht eindeutig. Der Terminalstart funktioniert weiterhin.'
-    local name=pcds-enhanced-test-2208.service dir="$HOME/.config/systemd/user" unit tmp
+    local name=pcds-enhanced-test-2210.service dir="$HOME/.config/systemd/user" unit tmp
     unit="$dir/$name"
     [[ ! -e "$unit" && ! -L "$unit" ]] || die "Dienst existiert schon. Start: systemctl --user start $name"
     [[ "$(systemctl --user show -p LoadState --value "$name")" == not-found ]] ||
@@ -75,7 +76,7 @@ install_service() {
     tmp=$(mktemp -- "$dir/.pcds-unit.XXXXXXXX")
     cat >"$tmp" <<UNIT
 [Unit]
-Description=PCDS Enhanced - The Planet Crafter 2.208
+Description=PCDS Enhanced - The Planet Crafter 2.210
 
 [Service]
 Type=simple
@@ -131,7 +132,8 @@ choose_dlcs() {
 }
 edit_dlcs() {
     [[ -d "$state" && ! -L "$state" && -f "$state/.ready" && -s "$state/world.json" ]] || die 'Keine eingerichtete Welt.'
-    exec 9>"$state/.run.lock"
+    [[ ! -L "$state/.run.lock" ]] || die "Lockdatei ist ein Link."
+    exec 9>>"$state/.run.lock"
     flock -n 9 || die 'Welt läuft noch. Erst den Dienst oder Terminalserver stoppen.'
     local dlcs=() game= verify
     choose_dlcs unverändert || return 0
@@ -166,7 +168,7 @@ if [[ -f "$state/.ready" && ! -L "$state" ]]; then
 fi
 [[ ! -e "$state" && ! -L "$state" ]] || die "Datenpfad existiert bereits: $state. Nichts wurde überschrieben. Wenn der Server schon eingerichtet ist: bash pcds-setup.sh run."
 [[ -t 0 ]] || die 'Für die Ersteinrichtung bitte in einem interaktiven Terminal starten.'
-printf 'PCDS Enhanced für The Planet Crafter 2.208 (Steam-Build 27285103)\n\n'
+printf 'PCDS Enhanced für The Planet Crafter 2.210 (Steam-Build 27444506)\n\n'
 printf '1) Vorhandenen Spielordner verwenden\n2) Per SteamCMD mit meinem Steam-Account herunterladen\n'
 read -r -p 'Auswahl [1]: ' option
 case "${option:-1}" in
@@ -203,8 +205,8 @@ for candidate in "$game/steamapps/appmanifest_1284190.acf" "$game/../../appmanif
 done
 if [[ -n "$manifest" ]]; then
     build=$(awk -F '"' '$2=="buildid" {print $4; exit}' "$manifest")
-    [[ "$build" == 27285103 ]] || die "Spiel-Build im Steam-Manifest: ${build:-unbekannt}. Erwartet: 27285103. Keine Testwelt angelegt."
-    printf 'Steam-Build 27285103 bestätigt.\n'
+    [[ "$build" == 27444506 ]] || die "Spiel-Build im Steam-Manifest: ${build:-unbekannt}. Erwartet: 27444506. Keine Testwelt angelegt."
+    printf 'Steam-Build 27444506 bestätigt.\n'
 else
     [[ "${option:-1}" != 2 ]] || die 'SteamCMD-Manifest nicht gefunden; Build-ID konnte nicht verifiziert werden.'
     printf 'Kein Steam-Manifest. Die Spielversion wird beim Auslesen geprüft; die genaue Steam-Build-ID bleibt unbestätigt.\n'
@@ -276,11 +278,11 @@ staging=$(mktemp -d -- "$state.prep.XXXXXXXX")
 trap 'printf "Einrichtung nicht abgeschlossen. Arbeitsordner: %s\n" "$staging" >&2' EXIT
 mkdir -p -- "$staging/data"
 printf 'Lese Spieldaten aus %s …\n' "$game"
-"$pkg/pcds" read-game "$game" "$staging/data/2.208" 2>&1 | tee "$staging/read-game.log"
-grep -Eq ': game tables for 2\.208[[:space:]]*$' "$staging/read-game.log" ||
-    die 'Der Server hat keine Spieldaten für 2.208 bestätigt. Keine Testwelt angelegt.'
-[[ "$(cat -- "$staging/data/2.208/buildid")" == b716e2b8b4916a63 ]] ||
-    die 'Die Spielinstallation stimmt nicht mit dem geprüften 2.208-Build überein.'
+"$pkg/pcds" read-game "$game" "$staging/data/2.210" 2>&1 | tee "$staging/read-game.log"
+grep -Eq ': game tables for 2\.210[[:space:]]*$' "$staging/read-game.log" ||
+    die 'Der Server hat keine Spieldaten für 2.210 bestätigt. Keine Testwelt angelegt.'
+[[ "$(cat -- "$staging/data/2.210/buildid")" == 4ebc5a11f68e91db ]] ||
+    die 'Die Spielinstallation stimmt nicht mit dem geprüften 2.210-Build überein.'
 for spec in Planet-Prime:1 Planet-Skeo:1 Planet-Toxicity:2; do
     planet=${spec%:*}; count=${spec##*:}
     grep -Fxq "read-game: $planet: $count supplemental water surface(s) read from local colliders" "$staging/read-game.log" ||
@@ -303,9 +305,9 @@ if [[ -n "$save" ]]; then
     PCDS_HOME="$staging" PCDS_GAME_DIR="$game" "$pkg/pcds" backup restore "$save" --as wizard-import --yes
     mv -T -- "$staging/worlds/wizard-import.json" "$staging/world.json"
 else
-    PCDS_HOME="$staging" "$pkg/pcds" new-save "$staging/world.json" "$staging/data/2.208"
+    PCDS_HOME="$staging" "$pkg/pcds" new-save "$staging/world.json" "$staging/data/2.210"
 fi
-[[ -s "$staging/world.json" && -f "$staging/data/2.208/netdata.json" ]] || die 'Keine vollständige Testwelt erzeugt.'
+[[ -s "$staging/world.json" && -f "$staging/data/2.210/netdata.json" ]] || die 'Keine vollständige Testwelt erzeugt.'
 printf '%s\n' "$game" > "$staging/game-dir"
 touch -- "$staging/.ready"
 mv -T -n -- "$staging" "$state"

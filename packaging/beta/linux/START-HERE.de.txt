@@ -1,4 +1,4 @@
-PCDS Enhanced · Linux-Preview für The Planet Crafter 2.208
+PCDS Enhanced · Linux-Preview für The Planet Crafter 2.210
 
 1. ZIP auf dem Linux-Server in einen neuen Ordner entpacken (Linux x86_64).
 2. Im entpackten Ordner als normaler Benutzer: bash pcds-setup.sh
@@ -6,7 +6,7 @@ PCDS Enhanced · Linux-Preview für The Planet Crafter 2.208
    aus dem Log beitreten. Zum sauberen Stopp: Strg+C. Wieder starten:
    bash pcds-setup.sh run (öffnet dieselbe Welt).
 
-Vorhandene 2.208-Spieldateien (Steam-Build 27285103) auswählen oder optional
+Vorhandene 2.210-Spieldateien (Steam-Build 27444506) auswählen oder optional
 mit SteamCMD und eigenem Konto laden. Die vier fehlenden Wasserflächen liest der Assistent direkt aus
 dieser Installation. Spiel- und Steam-Dateien sind nicht enthalten. SteamCMD fragt Passwort und Steam Guard selbst.
 Optionaler Systemdienst: den im Menü angezeigten Admin-Befehl verwenden.

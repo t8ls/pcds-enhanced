@@ -30,7 +30,7 @@ name="pcds-enhanced-$account.service"
 unit_contents() {
     cat <<UNIT
 [Unit]
-Description=PCDS Enhanced - The Planet Crafter 2.208 ($account)
+Description=PCDS Enhanced - The Planet Crafter 2.210 ($account)
 Wants=network-online.target
 After=network-online.target
 StartLimitIntervalSec=120
@@ -72,7 +72,7 @@ while [[ "$guard" != / ]]; do
     (( (8#$bits & 0022) == 0 )) || admin_path_help
     guard=$(dirname -- "$guard")
 done
-state="$home/.local/share/pcds-preview-2208"
+state="$home/.local/share/pcds-preview-2210"
 [[ -f "$pkg/pcds-setup.sh" && -x "$pkg/pcds" && -f "$state/.ready" && -s "$state/world.json" ]] ||
     die "Die Welt zuerst als $account mit bash pcds-setup.sh einrichten. Der Admin-Installer installiert keine Spieldateien."
 # Root checks the unit, but never executes or sources files owned by the game account.

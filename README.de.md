@@ -1,8 +1,8 @@
 # PCDS Enhanced
 
-[English](README.md) · **Deutsch** · [Français](README.fr.md) · [Linux-Vorschau 2](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.2) · [Testberichte und Fragen](https://github.com/t8ls/pcds-enhanced/issues/9)
+[English](README.md) · **Deutsch** · [Français](README.fr.md) · [Linux-Vorschau 3](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.3) · [Testberichte und Fragen](https://github.com/t8ls/pcds-enhanced/issues/9)
 
-Ein Community-Fork von [Planet Crafter Dedicated Server (PCDS)](https://github.com/perara/planet-crafter-dedicated-server) für eine gemeinsame Welt, die erreichbar bleibt, wenn der ursprüngliche Host das Spiel schließt. Die Beta zielt auf **The Planet Crafter 2.208** (Steam-Build **27285103**). Mitspieler nutzen den **unveränderten Steam-Client**.
+Ein Community-Fork von [Planet Crafter Dedicated Server (PCDS)](https://github.com/perara/planet-crafter-dedicated-server) für eine gemeinsame Welt, die erreichbar bleibt, wenn der ursprüngliche Host das Spiel schließt. Die Beta zielt auf **The Planet Crafter 2.210** (Steam-Build **27444506**). Mitspieler nutzen den **unveränderten Steam-Client**.
 
 ## Warum es den Fork gibt
 
@@ -24,19 +24,20 @@ Die Änderungen laufen auf dem Server. Rezepte, Planeten und der normale Spielfo
 
 Testet mit einer **Kopie** eures Vanilla-Spielstands und behaltet das Original als Sicherung. Nutzt einen separaten Datenordner für den Server. Das erfolgreiche Öffnen eines Spielstands zeigt noch nicht, dass er nach dem Weiterspielen auf dem Server wieder im Originalspiel funktioniert. Import und Rückweg werden separat geprüft.
 
-## Die 2.208-Beta ausprobieren
+## Die 2.210-Beta ausprobieren
 
-Der Weg unter Linux: **Entpacken → `bash pcds-setup.sh` ausführen → über Steam beitreten.** In der [Anleitung](INSTALL.de.md) stehen Spielordner, SteamCMD, Save-Kopie und optionaler Systemdienst. [Linux-Vorschau 2 herunterladen](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.2) und in einen neuen Ordner entpacken.
+Der Weg unter Linux: **Entpacken → `bash pcds-setup.sh` ausführen → über Steam beitreten.** In der [Anleitung](INSTALL.de.md) stehen Spielordner, SteamCMD, Save-Kopie und optionaler Systemdienst. [Linux-Vorschau 3 herunterladen](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.3) und in einen neuen Ordner entpacken.
 
 Lust, in derselben Welt weiterzuspielen, auch wenn der ursprüngliche Host längst offline ist? Probiert die frühe Linux-Vorschau mit einer frischen Testwelt aus. Zum Mitspielen reicht der normale Steam-Client.
 
 | Testbereich | Stand |
 | --- | --- |
-| **Linux x86_64** | Die [Linux-Vorschau 2](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.2) wurde unter **Ubuntu 22.04** gebaut und bringt den Einrichtungsassistenten mit. Die [alte Vorschau 1](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) braucht glibc ab 2.39. |
-| **T2-Startplattform** | Baut Raketen auf der Rampe und startet sie automatisch. Mit Sauerstoffraketen, blockierter Rampe und Neustart getestet. |
-| **Steam-Koop** | Das neue Paket hat eine importierte Welt als Systemdienst geladen und einen Steam-Joincode ausgegeben. Ein vollständiger Nachweis für Beitritt, Speichern, Neustart und Wiederbeitritt mit exakt diesem Build steht noch aus. Der Server braucht eine lokale Installation von The Planet Crafter **2.208** (Steam-Build **27285103**). |
-| **Wasserstand live nachführen** | Optional. Der neue Assistent liest die vier fehlenden Wasserflächen auf Prime, Skeo und Toxicity aus deinen lokalen 2.208-Spieldateien. Extrahierte Tabellen und Servereinstellungen werden nicht mitgeliefert. |
+| **Linux x86_64** | Vorschau 3: TPC 2.210 / Steam-Build 27444506, glibc ab 2.35, mit Einrichtungsassistent. |
+| **T2-Startplattform** | Der Autostart übermittelt die von 2.210 erwartete Raketen-ID. Sichtbarer Aufstieg im Spiel bestätigt. |
+| **Wasser und Algen** | Der Assistent liest vier korrigierte Flächen aus deinen Spieldateien. Die Live-Nachführung ist aktiv. |
 | **Windows x64 nativ** | Portables ZIP in Arbeit; noch kein Download. |
+
+[Vorschau 2](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.2) bleibt für TPC 2.208 / Steam-Build 27285103 verfügbar.
 
 Schreibt in [Testberichte und Fragen](https://github.com/t8ls/pcds-enhanced/issues/9), welche Linux-Distribution und welchen Paket-Build ihr nutzt und bis zu welchem Schritt ihr gekommen seid. Meldet gern auch, wenn alles klappt.
 

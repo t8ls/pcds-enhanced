@@ -94,12 +94,20 @@ pub fn bundle_version(unity_version: &str, data: &[u8]) -> Result<String, String
         0xf9, 0x08, 0xa7, 0xff, 0xcb, 0x7b, 0x62, 0xfb,
         0xb9, 0x82, 0x2d, 0x88, 0x5c, 0x83, 0x34, 0xe4,
     ];
+    const STEAM_27444506_SETTINGS_SHA256: [u8; 32] = [
+        0x8e, 0x9e, 0xcf, 0xad, 0xdb, 0xb2, 0x29, 0xf7,
+        0xcf, 0xd6, 0xc0, 0xda, 0x06, 0xd5, 0x96, 0x65,
+        0x2b, 0x33, 0x67, 0xe6, 0x38, 0x98, 0x36, 0x36,
+        0xa7, 0xe7, 0x2f, 0x20, 0xe5, 0xfa, 0xd0, 0x13,
+    ];
     if unity_version == "6000.3.27f2" && data.len() == 904 {
         let digest = ring::digest::digest(&ring::digest::SHA256, data);
         let version = if digest.as_ref() == STEAM_27227092_SETTINGS_SHA256 {
             Some("2.206")
         } else if digest.as_ref() == STEAM_27285103_SETTINGS_SHA256 {
             Some("2.208")
+        } else if digest.as_ref() == STEAM_27444506_SETTINGS_SHA256 {
+            Some("2.210")
         } else {
             None
         };

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage a Linux 2.208 preview, exact source and checksums; never publish."""
+"""Stage a Linux 2.210 preview, exact source and checksums; never publish."""
 import argparse
 import gzip
 import hashlib
@@ -20,7 +20,7 @@ def git(root, *args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('verified_jammy_binary', type=Path)
+    parser.add_argument('verified_linux_binary', type=Path)
     parser.add_argument('binary_sha256', help='SHA-256 recorded by the exact build and QA')
     parser.add_argument('version', help='preview label, for example v0.9.0-preview.2')
     parser.add_argument('output_dir', type=Path, help='new directory')
@@ -32,14 +32,14 @@ def main():
     if git(root, 'status', '--porcelain', '--untracked-files=normal'):
         parser.error('package only from a clean checkout of the exact source')
     commit = git(root, 'rev-parse', 'HEAD').decode().strip()
-    runtime = args.verified_jammy_binary.read_bytes()
+    runtime = args.verified_linux_binary.read_bytes()
     if digest(runtime) != args.binary_sha256:
         parser.error('binary does not match the recorded SHA-256')
     if not runtime.startswith(b'\x7fELF\x02\x01') or runtime[18:20] != b'\x3e\x00':
         parser.error('expected a Linux x86-64 ELF executable')
     helper = (here / 'prepare-steam-api.sh').read_bytes()
     label = f'{args.version}-{commit[:12]}'
-    prefix = f'pcds-enhanced-{args.version}-tpc2.208-steam27285103-g{commit[:12]}'
+    prefix = f'pcds-enhanced-{args.version}-tpc2.210-steam27444506-g{commit[:12]}'
     source_name = prefix + '-source.tar.gz'
     runtime_name = prefix + '-linux-x86_64.zip'
     source = gzip.compress(git(root, 'archive', '--format=tar', f'--prefix={prefix}/', commit), mtime=0)
@@ -58,12 +58,17 @@ def main():
             raise SystemExit(f'Expected exactly one {marker}')
         setup = setup.replace(marker, value)
     files['pcds-setup.sh'] = setup.encode()
+    update = (here / 'update.sh').read_text()
+    if update.count('@PCDS_BINARY_SHA@') != 1:
+        raise SystemExit('Expected exactly one update binary marker')
+    files['update.sh'] = update.replace('@PCDS_BINARY_SHA@', digest(runtime)).encode()
+    files['launcher-2210.sh'] = (here / 'launcher-2210.sh').read_bytes()
     for name in ('INSTALL.md', 'INSTALL.de.md', 'LICENSE', 'THIRD_PARTY_LICENSES'):
         files[name] = (root / name).read_bytes()
     files['web/index.html'] = (root / 'server/web/index.html').read_bytes()
     files['BUILD-INFO.json'] = (json.dumps({
         'project': 'PCDS Enhanced', 'version': args.version, 'source_commit': commit,
-        'game': '2.208', 'steam_app': 1284190, 'steam_build': 27285103,
+        'game': '2.210', 'steam_app': 1284190, 'steam_build': 27444506,
         'platform': 'linux-x86_64', 'binary_sha256': digest(runtime),
         'matching_source_archive': source_name,
     }, indent=2) + '\n').encode()
@@ -71,7 +76,7 @@ def main():
     out.mkdir()
     with zipfile.ZipFile(out / runtime_name, 'x', compression=zipfile.ZIP_DEFLATED) as z:
         for name, data in sorted(files.items()):
-            entry = zipfile.ZipInfo(name, date_time=(2026, 12, 15, 0, 0, 0))
+            entry = zipfile.ZipInfo(name, date_time=(2026, 12, 16, 0, 0, 0))
             entry.create_system = 3
             mode = 0o755 if name == 'pcds' or name.endswith('.sh') else 0o644
             entry.external_attr = (0o100000 | mode) << 16

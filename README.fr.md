@@ -1,10 +1,10 @@
 # PCDS Enhanced
 
-[English](README.md) · [Deutsch](README.de.md) · **Français** · [Aperçu Linux 2](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.2) · [Retours de test et questions](https://github.com/t8ls/pcds-enhanced/issues/9)
+[English](README.md) · [Deutsch](README.de.md) · **Français** · [Aperçu Linux 3](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.3) · [Retours de test et questions](https://github.com/t8ls/pcds-enhanced/issues/9)
 
 PCDS Enhanced est un fork communautaire de [Planet Crafter Dedicated Server (PCDS)](https://github.com/perara/planet-crafter-dedicated-server). L’idée : retrouver la même partie entre amis sans attendre que la personne qui l’a lancée soit en ligne. Tant que le serveur tourne, chacun peut revenir dans le monde partagé.
 
-La bêta cible **The Planet Crafter 2.208**, build Steam **27285103**. Les joueurs rejoignent la partie avec leur **jeu Steam non modifié**.
+La bêta cible **The Planet Crafter 2.210**, build Steam **27444506**. Les joueurs rejoignent la partie avec leur **jeu Steam non modifié**.
 
 ## Ce qui change en coop
 
@@ -13,19 +13,20 @@ La bêta cible **The Planet Crafter 2.208**, build Steam **27285103**. Les joueu
 - **Inventaires et construction :** les transferts en masse respectent les filtres des machines, notamment celui du séquenceur génétique. Si le raccordement de deux modules d’habitat fait disparaître une porte ou une fenêtre construite, le serveur restitue les matériaux.
 - **Planètes :** des corrections côté serveur évitent que les règles de progression d’une planète s’appliquent par erreur à une autre.
 
-## Essayer la bêta 2.208
+## Essayer la bêta 2.210
 
-Sous Linux : **décompressez l’archive → lancez `bash pcds-setup.sh` → rejoignez la partie via Steam**. Le [guide (anglais)](INSTALL.md) explique comment choisir les fichiers du jeu, copier une sauvegarde et installer, si besoin, un service système. [Téléchargez l’aperçu Linux 2](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.2) et décompressez l’archive dans un nouveau dossier.
+Sous Linux : **décompressez l’archive → lancez `bash pcds-setup.sh` → rejoignez la partie via Steam**. Le [guide (anglais)](INSTALL.md) explique comment choisir les fichiers du jeu, copier une sauvegarde et installer, si besoin, un service système. [Téléchargez l’aperçu Linux 3](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.3) et décompressez l’archive dans un nouveau dossier.
 
-Envie de retrouver votre monde entre amis même quand la personne qui a lancé la partie est hors ligne ? Essayez l'aperçu Linux 2 sur un nouveau monde de test. Pour rejoindre la partie, le jeu Steam non modifié suffit.
+Envie de retrouver votre monde entre amis même quand la personne qui a lancé la partie est hors ligne ? Essayez l'aperçu Linux 3 sur un nouveau monde de test. Pour rejoindre la partie, le jeu Steam non modifié suffit.
 
 | À tester | État actuel |
 | --- | --- |
-| **Linux x86_64** | [L’aperçu 2](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.2) est compilé sous **Ubuntu 22.04** et inclut l’assistant. [L’ancien aperçu 1](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.1) nécessite glibc 2.39 ou plus récent. |
-| **Plateforme de lancement T2** | Fabrique la fusée sur la plateforme et la lance automatiquement. Testé avec des fusées à oxygène, une plateforme bloquée et un redémarrage. |
-| **Coop via Steam** | Le nouveau paquet a chargé un monde importé en tant que service système et a émis un code Steam. Il reste à confirmer sur cette version la connexion, la sauvegarde, le redémarrage et la reconnexion. L'hôte doit installer The Planet Crafter **2.208** (build Steam **27285103**) localement. |
-| **Suivi du niveau de l'eau** | Facultatif. Le nouvel assistant lit les quatre surfaces d’eau manquantes de Prime, Skeo et Toxicity dans vos fichiers locaux du jeu 2.208. Les tables extraites et les réglages du serveur ne sont pas inclus. |
+| **Linux x86_64** | Aperçu 3 : TPC 2.210 / build Steam 27444506, glibc 2.35 ou ultérieure, assistant inclus. |
+| **Plateforme T2** | Le serveur transmet l’identifiant de la fusée attendu par la version 2.210. Décollage visible confirmé en jeu. |
+| **Eau et algues** | L’assistant lit quatre surfaces corrigées dans les fichiers du jeu. Le suivi du niveau de l’eau est activé. |
 | **Windows x64 natif** | ZIP portable en cours de préparation ; aucun téléchargement disponible. |
+
+[L’aperçu 2](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.2) reste disponible pour TPC 2.208 / build Steam 27285103.
 
 Consultez le guide d'installation [en anglais](INSTALL.md) ou [en allemand](INSTALL.de.md). Dans le [fil de retours de test](https://github.com/t8ls/pcds-enhanced/issues/9), indiquez votre distribution, l'identifiant du paquet et l'étape où vous avez rencontré un problème. Dites-nous aussi si tout fonctionne !
 

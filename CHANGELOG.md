@@ -19,6 +19,16 @@ Every release has two parts a reader can rely on:
 
 ## [Unreleased]
 
+### Compatibility
+
+* Linux Preview 3 targets The Planet Crafter 2.210 (Steam build 27444506).
+  The extractor recognizes this exact build and reads the four supplemental
+  water surfaces from local game files. The wizard enables live water following.
+* The T2 launch message now carries the spawned rocket's network ID on 2.210.
+  Older game tables retain their original no-argument payload.
+* Linux setup provides a clean install and a staged upgrade that preserves the
+  existing systemd unit, save location and rules. Back up before switching.
+
 ### Fixed
 
 * The T2 launch platform now takes an ordered orbital rocket's ingredients from the
