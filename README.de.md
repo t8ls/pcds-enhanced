@@ -1,6 +1,6 @@
 # PCDS Enhanced
 
-[English](README.md) · **Deutsch** · [Français](README.fr.md) · [Linux-Vorschau 3](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.3) · [Testberichte und Fragen](https://github.com/t8ls/pcds-enhanced/issues/9)
+[English](README.md) · **Deutsch** · [Français](README.fr.md) · [Linux-Vorschau 4](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.4) · [Testberichte und Fragen](https://github.com/t8ls/pcds-enhanced/issues/9)
 
 Ein Community-Fork von [Planet Crafter Dedicated Server (PCDS)](https://github.com/perara/planet-crafter-dedicated-server) für eine gemeinsame Welt, die erreichbar bleibt, wenn der ursprüngliche Host das Spiel schließt. Die Beta zielt auf **The Planet Crafter 2.210** (Steam-Build **27444506**). Mitspieler nutzen den **unveränderten Steam-Client**.
 
@@ -26,7 +26,7 @@ Testet mit einer **Kopie** eures Vanilla-Spielstands und behaltet das Original a
 
 ## Die 2.210-Beta ausprobieren
 
-Der Weg unter Linux: **Entpacken → `bash pcds-setup.sh` ausführen → über Steam beitreten.** In der [Anleitung](INSTALL.de.md) stehen Spielordner, SteamCMD, Save-Kopie und optionaler Systemdienst. [Linux-Vorschau 3 herunterladen](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.3) und in einen neuen Ordner entpacken.
+Der Weg unter Linux: **Entpacken → `bash pcds-setup.sh` ausführen → über Steam beitreten.** In der [Anleitung](INSTALL.de.md) stehen Spielordner, SteamCMD, Save-Kopie und optionaler Systemdienst. [Linux-Vorschau 4 herunterladen](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.4) und in einen neuen Ordner entpacken.
 
 Lust, in derselben Welt weiterzuspielen, auch wenn der ursprüngliche Host längst offline ist? Probiert die frühe Linux-Vorschau mit einer frischen Testwelt aus. Zum Mitspielen reicht der normale Steam-Client.
 

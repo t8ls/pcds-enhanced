@@ -1,6 +1,6 @@
 # PCDS Enhanced
 
-[English](README.md) · [Deutsch](README.de.md) · **Français** · [Aperçu Linux 3](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.3) · [Retours de test et questions](https://github.com/t8ls/pcds-enhanced/issues/9)
+[English](README.md) · [Deutsch](README.de.md) · **Français** · [Aperçu Linux 4](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.4) · [Retours de test et questions](https://github.com/t8ls/pcds-enhanced/issues/9)
 
 PCDS Enhanced est un fork communautaire de [Planet Crafter Dedicated Server (PCDS)](https://github.com/perara/planet-crafter-dedicated-server). L’idée : retrouver la même partie entre amis sans attendre que la personne qui l’a lancée soit en ligne. Tant que le serveur tourne, chacun peut revenir dans le monde partagé.
 
@@ -15,9 +15,9 @@ La bêta cible **The Planet Crafter 2.210**, build Steam **27444506**. Les joueu
 
 ## Essayer la bêta 2.210
 
-Sous Linux : **décompressez l’archive → lancez `bash pcds-setup.sh` → rejoignez la partie via Steam**. Le [guide (anglais)](INSTALL.md) explique comment choisir les fichiers du jeu, copier une sauvegarde et installer, si besoin, un service système. [Téléchargez l’aperçu Linux 3](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.3) et décompressez l’archive dans un nouveau dossier.
+Sous Linux : **décompressez l’archive → lancez `bash pcds-setup.sh` → rejoignez la partie via Steam**. Le [guide (anglais)](INSTALL.md) explique comment choisir les fichiers du jeu, copier une sauvegarde et installer, si besoin, un service système. [Téléchargez l’aperçu Linux 4](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.4) et décompressez l’archive dans un nouveau dossier.
 
-Envie de retrouver votre monde entre amis même quand la personne qui a lancé la partie est hors ligne ? Essayez l'aperçu Linux 3 sur un nouveau monde de test. Pour rejoindre la partie, le jeu Steam non modifié suffit.
+Envie de retrouver votre monde entre amis même quand la personne qui a lancé la partie est hors ligne ? Essayez l'aperçu Linux 4 sur un nouveau monde de test. Pour rejoindre la partie, le jeu Steam non modifié suffit.
 
 | À tester | État actuel |
 | --- | --- |

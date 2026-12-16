@@ -57,9 +57,9 @@ const SPACE_LOCATION: [f32; 3] = [-500.0, -500.0, -500.0];
 const ROCKET_DESPAWN_AFTER: f32 = 40.0;
 /// MachineDeparturePlatform.DepartureType.InterplanetaryTravel on the wire.
 fn travel_departure_type(game_version: &str) -> i32 {
-    // The 2.206 and 2.208 clients have three Magnetaris endings before InterplanetaryTravel.
+    // The 2.206, 2.208 and 2.210 clients have three Magnetaris endings before InterplanetaryTravel.
     match game_version {
-        "2.206" | "2.208" => 12,
+        "2.206" | "2.208" | "2.210" => 12,
         _ => 9,
     }
 }
