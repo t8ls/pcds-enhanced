@@ -298,7 +298,11 @@ fn send_in_space_using(game: &mut Game, client: u64, object: u64, server_flight:
         game.set_wo_net(rocket, Some(net));
         Some(net)
     } else {
-        game.net.rpc(Target::All, object, "ConstructibleProxy.SendInSpaceClientRpc", &[]);
+        // Starting in 2.210 the client ignites this specific rocket by its network ID.
+        // Older tables describe the no-argument RPC; Spec encodes only the listed arguments.
+        if let Some(rocket_net) = net {
+            game.net.rpc(Target::All, object, "ConstructibleProxy.SendInSpaceClientRpc", &[json!(rocket_net)]);
+        }
         net
     };
     // The server's own run of SendInSpaceClientRpc ignites the rocket (MachineRocket.Ignite),

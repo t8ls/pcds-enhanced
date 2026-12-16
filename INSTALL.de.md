@@ -1,18 +1,29 @@
-# Linux-Preview installieren · The Planet Crafter 2.208
+# Linux-Preview installieren · The Planet Crafter 2.210
 
 [English](INSTALL.md) · [README](README.de.md) · [Feedback](https://github.com/t8ls/pcds-enhanced/issues/9)
 
+**2.208 bereits eingerichtet?** Nutze den [Upgrade-Abschnitt](#bestehenden-dienst-von-2208-aktualisieren), statt die Serverdatei einzeln zu ersetzen.
+
 ## In drei Schritten spielen
 
-1. **ZIP auf dem Linux-Server entpacken.** Nimm das Paket mit dem Assistenten und entpacke es als normaler Benutzer in einen neuen Ordner. Linux x86_64; Programmstart unter Ubuntu 22.04 geprüft. Die Quellcode-Datei brauchst du nur zum Nachbauen. Das ältere öffentliche Preview-Archiv braucht noch glibc 2.39 und enthält den Assistenten nicht.
+1. **ZIP auf dem Linux-Server entpacken.** Nimm das Paket mit dem Assistenten und entpacke es als normaler Benutzer in einen neuen Ordner. Linux x86_64; glibc ab 2.35. Die Quellcode-Datei brauchst du nur zum Nachbauen. Das ältere öffentliche Preview-Archiv braucht noch glibc 2.39 und enthält den Assistenten nicht.
 2. **Im entpackten Ordner `bash pcds-setup.sh` ausführen.** Wähle eine passende Spielinstallation oder den optionalen SteamCMD-Download, danach eine neue Welt oder die Kopie eines JSON-Spielstands. Zum Betatest reicht **im Terminal starten**. Es gibt ein Menü für die DLCs, die du besitzt.
 3. **Im normalen Steam-Spiel beitreten.** Der Joincode erscheint im Linux-Terminal. Zum Speichern und Beenden **Strg+C** drücken und warten, bis der Prompt zurück ist. Danach dieselbe Welt mit `bash pcds-setup.sh run` starten. Ohne Game-Server-Login-Token gibt es dann einen neuen Code.
 
-**Spiel auf dem Host:** Benötigt wird The Planet Crafter **2.208, Steam-Build 27285103**, nicht der Entwicklungszweig. Wähle den Ordner, der `Planet Crafter_Data` enthält (Tab vervollständigt Pfade). Für den Download braucht SteamCMD ein Konto mit dem Spiel. SteamCMD fragt Passwort und Steam Guard selbst interaktiv ab; beides gehört nicht in ein Skript. SteamCMD kann seine Sitzung lokal verwalten. Der Spiele-Download und das spätere anonyme Steam-Hosting sind getrennt. Das ZIP enthält keine Spieldateien.
+**Spiel auf dem Host:** Benötigt wird The Planet Crafter **2.210, Steam-Build 27444506**, nicht der Entwicklungszweig. Wähle den Ordner, der `Planet Crafter_Data` enthält (Tab vervollständigt Pfade). Für den Download braucht SteamCMD ein Konto mit dem Spiel. SteamCMD fragt Passwort und Steam Guard selbst interaktiv ab; beides gehört nicht in ein Skript. SteamCMD kann seine Sitzung lokal verwalten. Der Spiele-Download und das spätere anonyme Steam-Hosting sind getrennt. Das ZIP enthält keine Spieldateien.
 
 **Wasserflächen:** Der Assistent liest und prüft die vier fehlenden Wasserflächen auf Prime, Skeo und Toxicity aus deinen eigenen Spieldateien, bevor er die Testwelt anlegt. Bei einer frischen Vorschau-2-Installation brauchst du keinen separaten Algenpatch. Schlägt die Prüfung fehl, legt der Assistent keine Welt an und überschreibt keine.
 
 **Spielstände:** Der Assistent kopiert die ausgewählte JSON und lässt das Original unverändert. Separate Regeln des bisherigen Servers werden nicht importiert. DLCs kannst du später bei gestoppter Welt mit `bash pcds-setup.sh dlc` ändern. Für einen ersten Test empfiehlt sich eine neue Welt. Ein erfolgreicher Import beweist keinen problemlosen Rückweg ins Originalspiel.
+
+
+## Bestehenden Dienst von 2.208 aktualisieren
+
+1. Sichere Spielstand und Einstellungen. Entpacke die neue ZIP separat. Bereite als Servernutzer die neuen Tabellen vor: `bash update.sh stage /home/steam/pcds /home/steam/pcds-game`. Der letzte Pfad muss die **2.210**-Spieldateien enthalten. Bei zwei gefundenen Welten den Datenordner wie in der Skriptmeldung angegeben auswählen.
+2. Als Admin: `systemctl stop pcds-enhanced-steam.service`. Dann als Servernutzer im neuen Paketordner `bash update.sh activate /home/steam/pcds`. Der Assistent sichert die Welt und tauscht den Startweg; Datenpfad und Dienst bleiben gleich.
+3. Als Admin: `systemctl reset-failed pcds-enhanced-steam.service && systemctl start pcds-enhanced-steam.service`. Den frischen Joincode im Journal prüfen.
+
+`bash update.sh rollback /home/steam/pcds` bei gestopptem Dienst stellt den alten Startweg wieder her. Wenn 2.210 schon gespeichert hat, vor dem Start mit 2.208 zusätzlich den gesicherten 2.208-Spielstand wiederherstellen. Der Rollback überschreibt den aktuellen Save nicht.
 
 ## Optional: nach dem Boot automatisch starten
 
@@ -42,7 +53,6 @@ Der zweite Befehl zeigt die letzte Joincode-Zeile. Direkt nach einem Neustart au
 | --- | --- |
 | Abweichende Prüfsumme | Pack das vollständige neue ZIP separat aus. Die alte öffentliche Preview und der neue Assistent gehören nicht zusammen. |
 | `read-game: No such file or directory` | Wähle den Ordner **auf dem Linux-Server**, der `Planet Crafter_Data` enthält. Ein Pfad vom Windows-PC funktioniert dort nicht. |
-| SteamCMD: `Missing configuration` oder `No subscription` | App-ID **1284190** ist nicht Steam-Build **27285103**. Der anonyme Download wurde für das Spiel abgelehnt. Verwende eine vorhandene Installation oder einen interaktiven Login für ein Konto mit dem Spiel. |
 | `dlopen failed … steamclient.so` | Wenn danach `SteamAPI_Init(): Loaded … OK` und ein Joincode kommen, hat die zweite Suche funktioniert. Andernfalls braucht das Serverkonto die Linux-x64-Laufzeit `steamclient.so` neben `pcds` oder unter `~/.steam/sdk64/`. Das ist nicht die vom Pakethelfer eingerichtete `libsteam_api.so`. |
 | Dienst beendet mit `status=75` | Dieselbe Welt läuft noch in einem anderen Prozess. Den alten Server sauber beenden und den Dienst erneut starten. Die Sperrdatei nicht löschen. |
 | Kein systemd-Benutzerbus | Der Systemdienst oben braucht keinen Benutzerbus. Nutze den Admin-Schritt oder starte im Terminal. |

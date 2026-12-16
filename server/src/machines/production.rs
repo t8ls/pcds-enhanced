@@ -883,7 +883,8 @@ mod tests {
     #[test]
     fn t2_launch_platform_crafts_from_screen_to_pad_without_inventory() {
         let Some(mut game) = game() else { return };
-        if game.net_data.game_version != "2.208" {
+        let expects_rocket_id = game.net_data.game_version == "2.210";
+        if !matches!(game.net_data.game_version.as_str(), "2.208" | "2.210") {
             return;
         }
         let pad = build(&mut game, "LaunchPlatform2", [400.0, 112.0, 570.0]);
@@ -919,12 +920,26 @@ mod tests {
         assert_eq!(placed.len(), 1);
         assert!(dist(placed[0].position, spawn) < 0.0001);
         let rocket = placed[0].id;
+        let rocket_net = placed[0].net.unwrap();
+        let output_before_launch = game.net.out.len();
         assert!(game.inventories[&from].items.is_empty());
         assert_eq!(game.inventories[&wrong].items.len(), recipe.len());
         fill(&mut game, from);
         game.time += 2.0;
         crate::machines::tick(&mut game);
         assert!(!game.wos[&rocket].is_placed(), "T2 sends the crafted rocket without a client RPC");
+        let hash = game.net.spec.hash("ConstructibleProxy.SendInSpaceClientRpc").unwrap();
+        let packet = game.net.out[output_before_launch..].iter().find_map(|(target, kind, body)| {
+            if *kind != crate::protocol::CLIENT_RPC { return None; }
+            let mut reader = crate::wire::Reader::new(body);
+            let object = reader.packed_u64()?;
+            reader.packed_u16()?;
+            (object == game.wos[&pad].net.unwrap() && reader.packed_u32()? == hash)
+                .then_some((target, reader.rest()))
+        }).expect("T2 emitted ignition");
+        let expected = if expects_rocket_id { vec![serde_json::json!(rocket_net)] } else { vec![] };
+        assert!(packet.0.reaches(1) && packet.0.reaches(2));
+        assert_eq!(game.net.spec.decode(hash, packet.1).unwrap(), expected);
         assert_eq!(game.inventories[&from].items.len(), recipe.len());
         try_to_craft(&mut game, pad);
         assert!(game.inventories[&from].items.is_empty(), "freed pad can take the next order");

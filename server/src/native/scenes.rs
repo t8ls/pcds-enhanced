@@ -714,7 +714,7 @@ impl Ctx {
                 toxic.push(self.toxic_area(v)?);
             }
         }
-        if build == "b716e2b8b4916a63" {
+        if matches!(build, "b716e2b8b4916a63" | "4ebc5a11f68e91db") {
             let supplements = self.water_surface_supplements(scene, &water)?;
             if !supplements.is_empty() {
                 eprintln!("read-game: {scene}: {} supplemental water surface(s) read from local colliders", supplements.len());
