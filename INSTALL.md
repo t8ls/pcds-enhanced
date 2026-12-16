@@ -19,7 +19,7 @@
 
 ## Upgrade an existing 2.208 service
 
-1. Back up the world and settings and unpack the new ZIP separately. As the server account, run `bash update.sh stage /home/steam/pcds /home/steam/pcds-game`. The last path must contain the **2.210** game files. If two worlds are found, set `PCDS_STATE_DIR` explicitly.
+1. Back up the world and settings and unpack the new ZIP separately. As the server account, run `bash update.sh stage /home/steam/pcds /home/steam/pcds-game`. The last path must contain the **2.210** game files. If two worlds are found, follow the script’s prompt to select the state directory explicitly.
 2. As an admin, run `systemctl stop pcds-enhanced-steam.service`. Then as the server account, from the new package, run `bash update.sh activate /home/steam/pcds`. This backs up the save and swaps the launcher; the state path and service stay the same.
 3. As an admin, run `systemctl reset-failed pcds-enhanced-steam.service && systemctl start pcds-enhanced-steam.service`. Check the journal for a fresh invite code.
 

@@ -19,7 +19,7 @@
 
 ## Bestehenden Dienst von 2.208 aktualisieren
 
-1. Sichere Spielstand und Einstellungen. Entpacke die neue ZIP separat. Bereite als Servernutzer die neuen Tabellen vor: `bash update.sh stage /home/steam/pcds /home/steam/pcds-game`. Der letzte Pfad muss die **2.210**-Spieldateien enthalten. Bei zwei gefundenen Welten `PCDS_STATE_DIR` gezielt setzen.
+1. Sichere Spielstand und Einstellungen. Entpacke die neue ZIP separat. Bereite als Servernutzer die neuen Tabellen vor: `bash update.sh stage /home/steam/pcds /home/steam/pcds-game`. Der letzte Pfad muss die **2.210**-Spieldateien enthalten. Bei zwei gefundenen Welten den Datenordner wie in der Skriptmeldung angegeben auswählen.
 2. Als Admin: `systemctl stop pcds-enhanced-steam.service`. Dann als Servernutzer im neuen Paketordner `bash update.sh activate /home/steam/pcds`. Der Assistent sichert die Welt und tauscht den Startweg; Datenpfad und Dienst bleiben gleich.
 3. Als Admin: `systemctl reset-failed pcds-enhanced-steam.service && systemctl start pcds-enhanced-steam.service`. Den frischen Joincode im Journal prüfen.
 
