@@ -1,6 +1,13 @@
 name: Native Windows beta check
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/native-windows-check.yml'
+      - '.cargo/**'
+      - 'server/**'
+      - 'plugin-api/**'
+      - 'packaging/windows/**'
 permissions:
   contents: read
 

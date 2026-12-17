@@ -19,7 +19,32 @@ Every release has two parts a reader can rely on:
 
 ## [Unreleased]
 
-## [0.9.0-preview.5]
+### Compatibility
+
+* Linux Preview 4 targets The Planet Crafter 2.210 (Steam build 27444506).
+  The extractor recognizes this exact build and reads the four supplemental
+  water surfaces from local game files. The wizard enables live water following.
+* The T2 launch message now carries the spawned rocket's network ID on 2.210.
+  Older game tables retain their original no-argument payload.
+* Linux setup provides a clean install and a staged upgrade that preserves the
+  existing systemd unit, save location and rules. Back up before switching.
+
+### Fixed
+
+* Interplanetary departures on 2.210 now use the correct travel value, not
+  a Magnetaris ending. Aqualis to Skeo, save/restart and Steam rejoin with
+  cargo were verified on Linux.
+* The T2 launch platform now takes an ordered orbital rocket's ingredients from the
+  range around its crafting screen and crafts onto the pad, not into an inventory.
+  It then launches the rocket automatically. An occupied pad does not consume
+  another set of ingredients. Ordinary inventory-based autocrafters are unchanged.
+
+## [0.9.0-preview.5] - 2026-12-17
+
+### Breaking changes
+
+* None for existing Linux Preview 4 installations. This is the first native Windows
+  preview; no previous Windows installation is required.
 
 ### Added
 
@@ -44,26 +69,6 @@ Every release has two parts a reader can rely on:
 * To move a Linux world to Windows, first recover it on matching Linux if necessary,
   then save and stop it normally. Import a copy of the regular JSON into a fresh
   Windows state folder; do not rename or delete any Linux recovery snapshot.
-
-### Compatibility
-
-* Linux Preview 4 targets The Planet Crafter 2.210 (Steam build 27444506).
-  The extractor recognizes this exact build and reads the four supplemental
-  water surfaces from local game files. The wizard enables live water following.
-* The T2 launch message now carries the spawned rocket's network ID on 2.210.
-  Older game tables retain their original no-argument payload.
-* Linux setup provides a clean install and a staged upgrade that preserves the
-  existing systemd unit, save location and rules. Back up before switching.
-
-### Fixed
-
-* Interplanetary departures on 2.210 now use the correct travel value, not
-  a Magnetaris ending. Aqualis to Skeo, save/restart and Steam rejoin with
-  cargo were verified on Linux.
-* The T2 launch platform now takes an ordered orbital rocket's ingredients from the
-  range around its crafting screen and crafts onto the pad, not into an inventory.
-  It then launches the rocket automatically. An occupied pad does not consume
-  another set of ingredients. Ordinary inventory-based autocrafters are unchanged.
 
 ## [0.8.10] - 2026-11-08
 
