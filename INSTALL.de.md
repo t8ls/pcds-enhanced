@@ -2,6 +2,8 @@
 
 [English](INSTALL.md) · [README](README.de.md) · [Feedback](https://github.com/t8ls/pcds-enhanced/issues/9)
 
+Diese Anleitung gilt für Linux. Für Windows x64 gilt die [Windows-Kurzanleitung](packaging/windows/START-HERE.de.txt). Die lokale Entwicklungs-VM ist für keines der Pakete nötig.
+
 **2.208 bereits eingerichtet?** Nutze den [Upgrade-Abschnitt](#bestehenden-dienst-von-2208-aktualisieren), statt die Serverdatei einzeln zu ersetzen.
 
 ## In drei Schritten spielen
@@ -12,7 +14,7 @@
 
 **Spiel auf dem Host:** Benötigt wird The Planet Crafter **2.210, Steam-Build 27444506**, nicht der Entwicklungszweig. Wähle den Ordner, der `Planet Crafter_Data` enthält (Tab vervollständigt Pfade). Für den Download braucht SteamCMD ein Konto mit dem Spiel. SteamCMD fragt Passwort und Steam Guard selbst interaktiv ab; beides gehört nicht in ein Skript. SteamCMD kann seine Sitzung lokal verwalten. Der Spiele-Download und das spätere anonyme Steam-Hosting sind getrennt. Das ZIP enthält keine Spieldateien.
 
-**Wasserflächen:** Der Assistent liest und prüft die vier fehlenden Wasserflächen auf Prime, Skeo und Toxicity aus deinen eigenen Spieldateien, bevor er die Testwelt anlegt. Bei einer frischen Vorschau-2-Installation brauchst du keinen separaten Algenpatch. Schlägt die Prüfung fehl, legt der Assistent keine Welt an und überschreibt keine.
+**Wasserflächen:** Der Assistent liest und prüft die vier fehlenden Wasserflächen auf Prime, Skeo und Toxicity aus deinen eigenen Spieldateien, bevor er die Testwelt anlegt. Bei einer frischen Linux-Vorschau-4-Installation brauchst du keinen separaten Algenpatch. Schlägt die Prüfung fehl, legt der Assistent keine Welt an und überschreibt keine.
 
 **Spielstände:** Der Assistent kopiert die ausgewählte JSON und lässt das Original unverändert. Separate Regeln des bisherigen Servers werden nicht importiert. DLCs kannst du später bei gestoppter Welt mit `bash pcds-setup.sh dlc` ändern. Für einen ersten Test empfiehlt sich eine neue Welt. Ein erfolgreicher Import beweist keinen problemlosen Rückweg ins Originalspiel.
 

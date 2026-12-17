@@ -27,6 +27,8 @@ layer bank: bank dashboard s3 newworld
 # The front's side: sockets, Steam, supervising the banks, the admin HTTP threads, the updater. It
 # moves bytes for the game and knows nothing of it (docs/hot-update.md).
 layer front: front admin updater
+# Native front/bank connection bootstrap shared by both ends.
+layer process: ipc_windows_spawn
 # The command line ties everything together and may use anything; nothing may use it.
 layer cli: cli
 
@@ -36,8 +38,9 @@ may core -> base world core extension
 may extension -> base world core extension
 may reader -> base reader
 may tools -> base world tools
-may bank -> base world core extension reader bank
-may front -> base front
+may bank -> base world core extension reader bank process
+may front -> base front process
+may process -> base
 may cli -> base world core extension reader tools bank front cli
 
 # Only the bank hosts plugins; the game reaches them through events (hooks.rs and the call sites

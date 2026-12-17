@@ -2,6 +2,8 @@
 
 [Deutsch](INSTALL.de.md) · [README](README.md) · [Test feedback](https://github.com/t8ls/pcds-enhanced/issues/9)
 
+This guide is for Linux. For native Windows x64, see the [Windows start guide](packaging/windows/START-HERE.de.txt). The local development VM is not required for either package.
+
 **Already running 2.208?** Follow the [upgrade steps](#upgrade-an-existing-2208-service) instead of replacing just the executable.
 
 ## Play in three steps

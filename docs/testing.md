@@ -24,6 +24,15 @@ Commands are run from the repository root unless a `cd` is shown. On a shared ma
 | [Docker](#docker) | part 2 | no | `make docker-test` |
 | [The flip gate](#the-flip-gate-and-the-release-checklist) | yes | no | `make gate` |
 
+## Native Windows preview
+
+See [platform and development paths](platforms-and-development.md) for the host smoke checks and
+[the Windows build recipe](../packaging/windows/README.md). The Linux-only CLI, systemd and
+hot-update fixtures stay on Linux. Windows tests must use disposable data and a separate process;
+do not run a second copy on a live world. Keep Windows admin on loopback and leave third-party
+plugins out of preview fixtures. Debug plugin tests require the separately documented
+`portable-dispatch` feature; they are not acceptance for the default release executable.
+
 ## Unit tests
 
 `cargo test --release` in `server/` (the `release` profile is the one the server ships with, and the
