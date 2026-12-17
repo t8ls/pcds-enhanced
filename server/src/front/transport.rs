@@ -5,7 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
-use std::os::fd::RawFd;
+use crate::ipc::RawFd;
 use std::time::Instant;
 
 use steamworks::networking_types::{AppNetConnectionEnd, NetConnectionEnd};

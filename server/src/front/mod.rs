@@ -43,7 +43,7 @@
 //! | `chat_hooks` | the chat feed, its worker (webhooks, exec) and its endpoints |
 
 use std::net::SocketAddr;
-use std::os::fd::OwnedFd;
+use crate::ipc::OwnedFd;
 use std::path::PathBuf;
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -288,7 +288,7 @@ impl Front {
                 flip.relay_at = ipc::now_ns();
             }
             self.net.flush(frame || sent);
-            let mut fds = [-1; 3];
+            let mut fds = [ipc::INVALID_FD; 3];
             let mut out = [false; 3];
             let mut n = 0;
             if let Some(fd) = self.net.fd() {
@@ -338,10 +338,12 @@ impl Front {
 mod tests {
     use super::*;
     use crate::ipc::Link;
+    #[cfg(unix)]
     use std::os::unix::net::UnixStream;
     use std::process::Command;
 
     /// A bank on one end of a socket pair (a sleeping process stands in for its program).
+    #[cfg(unix)]
     pub(super) fn fake_bank(name: &str) -> (Bank, Link) {
         let (ours, theirs) = UnixStream::pair().unwrap();
         ours.set_nonblocking(true).unwrap();
@@ -349,10 +351,28 @@ mod tests {
         (Bank { name: name.into(), child, link: Link::new(ours), hello: None, started: Instant::now(), heard: Instant::now() }, Link::new(theirs))
     }
 
+    #[cfg(windows)]
+    pub(super) fn fake_bank(name: &str) -> (Bank, Link) {
+        let (ours, theirs) = ipc::test_stream_pair();
+        ours.set_nonblocking(true).unwrap();
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "front::tests::bank_test_child", "--ignored"])
+            .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).spawn().unwrap();
+        (Bank { name: name.into(), child, link: Link::with_blocking(ours, false), hello: None, started: Instant::now(), heard: Instant::now() }, Link::with_blocking(theirs, true))
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "process fixture invoked directly by fake_bank"]
+    fn bank_test_child() {
+        std::thread::sleep(Duration::from_secs(30));
+    }
+
     pub(super) fn test_front() -> Front {
         Front::new("data", "/nonexistent/world.json", None, None, 0, Arc::new(AtomicBool::new(false)))
     }
 
+    #[cfg(unix)]
     pub(super) fn snapshot_fd(text: &str) -> OwnedFd {
         ipc::memfd("test", |w| std::io::Write::write_all(w, text.as_bytes()).map_err(|e| e.to_string())).unwrap()
     }
@@ -380,6 +400,9 @@ mod tests {
         let (bank, _theirs) = fake_bank("b");
         front.next = Some(bank);
         assert!(!front.quiet());
+        let mut child = front.next.take().unwrap().child;
+        let _ = child.kill();
+        let _ = child.wait();
     }
 }
 

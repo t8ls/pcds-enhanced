@@ -6,9 +6,27 @@
 use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{ErrorKind, Write};
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+#[cfg(unix)]
+use std::os::fd::{AsRawFd, FromRawFd};
+#[cfg(unix)]
 use std::os::unix::fs::FileExt;
+#[cfg(unix)]
+use std::os::unix::net::UnixStream as Stream;
+#[cfg(all(test, unix))]
 use std::os::unix::net::UnixStream;
+#[cfg(unix)]
+pub use std::os::fd::{OwnedFd, RawFd};
+#[cfg(windows)]
+use std::net::TcpStream as Stream;
+#[cfg(windows)]
+use std::os::windows::io::AsRawSocket;
+#[cfg(windows)]
+pub use std::os::windows::io::OwnedHandle as OwnedFd;
+#[cfg(windows)]
+pub type RawFd = std::os::windows::io::RawSocket;
+pub const INVALID_FD: RawFd = !0;
+#[cfg(windows)]
+use std::io::Read;
 use std::time::Duration;
 
 /// The frames below. A bank that says another one in its HELLO is not used: such an update
@@ -107,7 +125,7 @@ pub fn encode(kind: u8, n: u64, body: &[u8]) -> Vec<u8> {
 /// a bank's blocks on writes (a front that stopped reading stalls the world, which loses
 /// nothing).
 pub struct Link {
-    pub stream: UnixStream,
+    pub stream: Stream,
     inbox: Vec<u8>,
     /// How much of the inbox's start next() has taken (dropped in one move before the next fill,
     /// not after every frame).
@@ -127,14 +145,22 @@ pub struct Link {
 }
 
 impl Link {
-    pub fn new(stream: UnixStream) -> Link {
+    #[cfg(unix)]
+    pub fn new(stream: Stream) -> Link {
         // SAFETY: F_GETFL only reads the descriptor's flags.
         let blocking = unsafe { libc::fcntl(stream.as_raw_fd(), libc::F_GETFL) & libc::O_NONBLOCK == 0 };
+        Self::with_blocking(stream, blocking)
+    }
+
+    pub fn with_blocking(stream: Stream, blocking: bool) -> Link {
         Link { stream, inbox: Vec::new(), taken: 0, scratch: Vec::new(), fds: VecDeque::new(), outbox: VecDeque::new(), queued: Default::default(), queued_total: 0, blocking, broken: None }
     }
 
     pub fn fd(&self) -> RawFd {
-        self.stream.as_raw_fd()
+        #[cfg(unix)]
+        { self.stream.as_raw_fd() }
+        #[cfg(windows)]
+        { self.stream.as_raw_socket() }
     }
 
     /// Queues a frame (with its memfd); written by flush(). One over MAX_FRAME is not sent (the
@@ -159,9 +185,10 @@ impl Link {
     /// Writes what the socket takes now; Err once the peer is gone. Frames queued together go in
     /// one system call (a frame with a descriptor goes alone).
     pub fn flush(&mut self) -> std::io::Result<()> {
+        let sock = self.fd();
         while let Some(o) = self.outbox.front_mut() {
             let n = match o.fd.take() {
-                Some(fd) => match send_with_fd(self.stream.as_raw_fd(), &o.bytes[o.at..], fd.as_raw_fd()) {
+                Some(fd) => match send_fd_platform(sock, &o.bytes[o.at..], &fd) {
                     Ok(n) => n,
                     Err(e) => {
                         o.fd = Some(fd);
@@ -180,7 +207,17 @@ impl Link {
         Ok(())
     }
 
+    #[cfg(windows)]
+    fn write_queued(&self) -> std::io::Result<usize> {
+        let slices: Vec<_> = self.outbox.iter().take_while(|o| o.fd.is_none()).take(64)
+            .map(|o| std::io::IoSlice::new(&o.bytes[o.at..])).collect();
+        (&self.stream).write_vectored(&slices).and_then(|n| if n == 0 {
+            Err(std::io::ErrorKind::WriteZero.into())
+        } else { Ok(n) })
+    }
+
     /// One writev of the frames at the front of the queue that carry no descriptor.
+    #[cfg(unix)]
     fn write_queued(&self) -> std::io::Result<usize> {
         const FRAMES: usize = 64;
         let mut iov = [libc::iovec { iov_base: std::ptr::null_mut(), iov_len: 0 }; FRAMES];
@@ -278,7 +315,11 @@ impl Link {
             if read >= max {
                 break true;
             }
-            match recv_with_fds(self.stream.as_raw_fd(), &mut buf, &mut self.fds) {
+            #[cfg(unix)]
+            let received = recv_with_fds(self.stream.as_raw_fd(), &mut buf, &mut self.fds);
+            #[cfg(windows)]
+            let received = (&self.stream).read(&mut buf);
+            match received {
                 Ok(0) => break false,
                 Ok(n) => {
                     if self.fds.len() > MAX_QUEUED_FDS {
@@ -343,6 +384,7 @@ impl Link {
 
 /// The monotonic clock in nanoseconds: the same clock in every process of the host, so that the
 /// front and the banks can put a flip's events on one timeline.
+#[cfg(unix)]
 pub fn now_ns() -> u64 {
     let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
     // SAFETY: a valid timespec for the call's duration.
@@ -351,6 +393,7 @@ pub fn now_ns() -> u64 {
 }
 
 /// Waits until the descriptor can be written.
+#[cfg(unix)]
 fn wait_out(fd: RawFd) {
     let mut p = libc::pollfd { fd, events: libc::POLLOUT, revents: 0 };
     // SAFETY: one valid pollfd for the call's duration.
@@ -359,6 +402,7 @@ fn wait_out(fd: RawFd) {
 
 /// Waits until a descriptor is ready or `timeout` passes; which ones are. `out[i]`: wait for
 /// writable too.
+#[cfg(unix)]
 pub fn wait<const N: usize>(fds: [RawFd; N], out: [bool; N], timeout: Duration) -> [bool; N] {
     let mut p: [libc::pollfd; N] = std::array::from_fn(|i| libc::pollfd { fd: fds[i], events: libc::POLLIN | if out[i] { libc::POLLOUT } else { 0 }, revents: 0 });
     let ts = libc::timespec { tv_sec: timeout.as_secs() as libc::time_t, tv_nsec: timeout.subsec_nanos() as libc::c_long };
@@ -367,8 +411,81 @@ pub fn wait<const N: usize>(fds: [RawFd; N], out: [bool; N], timeout: Duration) 
     p.map(|p| p.revents != 0)
 }
 
+#[cfg(unix)]
+fn send_fd_platform(sock: RawFd, bytes: &[u8], fd: &OwnedFd) -> std::io::Result<usize> {
+    send_with_fd(sock, bytes, fd.as_raw_fd())
+}
+
+#[cfg(windows)]
+fn send_fd_platform(_: RawFd, _: &[u8], _: &OwnedFd) -> std::io::Result<usize> {
+    Err(std::io::Error::other("live snapshot transfer is not available on Windows"))
+}
+
+#[cfg(windows)]
+#[repr(C)]
+struct PollFd { fd: RawFd, events: i16, revents: i16 }
+
+#[cfg(windows)]
+#[link(name = "Ws2_32")]
+unsafe extern "system" {
+    fn WSAPoll(fds: *mut PollFd, count: u32, timeout_ms: i32) -> i32;
+}
+
+#[cfg(windows)]
+pub fn now_ns() -> u64 {
+    #[link(name = "Kernel32")]
+    unsafe extern "system" {
+        fn QueryPerformanceCounter(value: *mut i64) -> i32;
+        fn QueryPerformanceFrequency(value: *mut i64) -> i32;
+    }
+    static FREQ: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
+    let freq = *FREQ.get_or_init(|| { let mut n = 0; unsafe { QueryPerformanceFrequency(&mut n); } n.max(1) });
+    let mut counter = 0;
+    unsafe { QueryPerformanceCounter(&mut counter); }
+    ((counter.max(0) as u128 * 1_000_000_000) / freq as u128) as u64
+}
+
+#[cfg(windows)]
+fn wait_out(fd: RawFd) {
+    let mut p = PollFd { fd, events: 0x0010, revents: 0 };
+    unsafe { WSAPoll(&mut p, 1, 1000); }
+}
+
+#[cfg(windows)]
+pub fn wait<const N: usize>(fds: [RawFd; N], out: [bool; N], timeout: Duration) -> [bool; N] {
+    let mut active = Vec::new();
+    for i in 0..N {
+        if fds[i] != INVALID_FD {
+            active.push((i, PollFd { fd: fds[i], events: 0x0100 | if out[i] { 0x0010 } else { 0 }, revents: 0 }));
+        }
+    }
+    if active.is_empty() { std::thread::sleep(timeout); return [false; N]; }
+    let mut poll: Vec<PollFd> = active.iter().map(|(_, p)| PollFd { fd: p.fd, events: p.events, revents: 0 }).collect();
+    let millis = timeout.as_millis().min(i32::MAX as u128) as i32;
+    let ret = unsafe { WSAPoll(poll.as_mut_ptr(), poll.len() as u32, millis) };
+    let mut ready = [false; N];
+    if ret > 0 { for ((i, _), p) in active.into_iter().zip(poll) { ready[i] = p.revents != 0; } }
+    ready
+}
+
+#[cfg(windows)]
+pub fn memfd(_: &str, _: impl FnOnce(&mut std::io::BufWriter<&File>) -> Result<(), String>) -> Result<OwnedFd, String> {
+    Err("live snapshot transfer is not available on Windows".into())
+}
+
+#[cfg(windows)]
+pub fn map_memfd(_: &OwnedFd) -> std::io::Result<Mapped> {
+    Err(std::io::Error::other("live snapshot transfer is not available on Windows"))
+}
+
+#[cfg(windows)]
+pub fn read_memfd(_: &OwnedFd) -> std::io::Result<Vec<u8>> {
+    Err(std::io::Error::other("live snapshot transfer is not available on Windows"))
+}
+
 /// The most descriptors one read takes (a frame carries one); more in one message is a peer that
 /// is not our bank: the link breaks (`MSG_CTRUNC`).
+#[cfg(unix)]
 const CMSG_FDS: usize = 4;
 
 /// The most descriptors that may wait for a frame to claim them. A frame claims at most one and
@@ -376,6 +493,7 @@ const CMSG_FDS: usize = 4;
 /// frames that take none would make the queue grow for ever.
 const MAX_QUEUED_FDS: usize = 16;
 
+#[cfg(unix)]
 fn send_with_fd(sock: RawFd, data: &[u8], fd: RawFd) -> std::io::Result<usize> {
     // SAFETY: msghdr points at a live iovec and an 8-aligned control buffer of at least CMSG_SPACE
     // for one fd; CMSG_FIRSTHDR of that buffer is non-null and in bounds.
@@ -399,6 +517,7 @@ fn send_with_fd(sock: RawFd, data: &[u8], fd: RawFd) -> std::io::Result<usize> {
     }
 }
 
+#[cfg(unix)]
 fn recv_with_fds(sock: RawFd, buf: &mut [u8], fds: &mut VecDeque<OwnedFd>) -> std::io::Result<usize> {
     // SAFETY: as in send_with_fd; every fd the kernel put in the control buffer is taken into an
     // OwnedFd exactly once.
@@ -438,6 +557,7 @@ fn recv_with_fds(sock: RawFd, buf: &mut [u8], fds: &mut VecDeque<OwnedFd>) -> st
 }
 
 /// A sealed memfd holding what `write` writes: nobody can change it once it is passed on.
+#[cfg(unix)]
 pub fn memfd(name: &str, write: impl FnOnce(&mut std::io::BufWriter<&File>) -> Result<(), String>) -> Result<OwnedFd, String> {
     let name = std::ffi::CString::new(name).map_err(|e| e.to_string())?;
     // SAFETY: a valid C string; the fd returned is new and owned here.
@@ -458,6 +578,7 @@ pub fn memfd(name: &str, write: impl FnOnce(&mut std::io::BufWriter<&File>) -> R
 
 /// No more writes, shrinking or growing, and no more seals. Err when the kernel refuses: a snapshot
 /// that could still change under the bank that maps it must never be passed on.
+#[cfg(unix)]
 fn seal(file: &File) -> Result<(), String> {
     // SAFETY: fcntl on a descriptor the caller holds open.
     let sealed = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_ADD_SEALS, libc::F_SEAL_SHRINK | libc::F_SEAL_GROW | libc::F_SEAL_WRITE | libc::F_SEAL_SEAL) };
@@ -487,6 +608,7 @@ impl std::ops::Deref for Mapped {
     }
 }
 
+#[cfg(unix)]
 impl Drop for Mapped {
     fn drop(&mut self) {
         if self.len > 0 {
@@ -498,6 +620,7 @@ impl Drop for Mapped {
 
 /// Maps a memfd's whole content; Err when it is not sealed against writes (a map of a file
 /// that may change under the reader would be unsound to read as a slice).
+#[cfg(unix)]
 pub fn map_memfd(fd: &OwnedFd) -> std::io::Result<Mapped> {
     // SAFETY: F_GET_SEALS only reads the descriptor's seals.
     let seals = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_GET_SEALS) };
@@ -519,6 +642,7 @@ pub fn map_memfd(fd: &OwnedFd) -> std::io::Result<Mapped> {
 }
 
 /// A memfd's whole content (read at offset 0: the fd's offset is shared with every holder).
+#[cfg(unix)]
 pub fn read_memfd(fd: &OwnedFd) -> std::io::Result<Vec<u8>> {
     let file = File::from(fd.try_clone()?);
     let len = file.metadata()?.len() as usize;
@@ -528,6 +652,19 @@ pub fn read_memfd(fd: &OwnedFd) -> std::io::Result<Vec<u8>> {
 }
 
 #[cfg(test)]
+pub(crate) fn test_stream_pair() -> (Stream, Stream) {
+    #[cfg(unix)]
+    return Stream::pair().unwrap();
+    #[cfg(windows)]
+    {
+        let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let theirs = Stream::connect(listener.local_addr().unwrap()).unwrap();
+        let (ours, _) = listener.accept().unwrap();
+        (ours, theirs)
+    }
+}
+
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::time::Instant;

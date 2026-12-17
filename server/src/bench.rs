@@ -120,6 +120,7 @@ impl Instr {
         Instr::open_with(true)
     }
 
+    #[cfg(target_os = "linux")]
     fn open_with(inherit: bool) -> Option<Instr> {
         // The performance monitoring units: one, or on a hybrid CPU one per core type.
         let pmu = |name: &str| std::fs::read_to_string(format!("/sys/devices/{name}/type")).ok()?.trim().parse::<u64>().ok();
@@ -142,6 +143,12 @@ impl Instr {
         Some(Instr(fds))
     }
 
+    #[cfg(not(target_os = "linux"))]
+    fn open_with(_: bool) -> Option<Instr> {
+        None
+    }
+
+    #[cfg(target_os = "linux")]
     fn read(&self) -> u64 {
         self.0
             .iter()
@@ -155,6 +162,12 @@ impl Instr {
     }
 }
 
+#[cfg(not(target_os = "linux"))]
+impl Instr {
+    fn read(&self) -> u64 { 0 }
+}
+
+#[cfg(target_os = "linux")]
 impl Drop for Instr {
     fn drop(&mut self) {
         // SAFETY: closes descriptors this value opened.
@@ -736,6 +749,7 @@ fn handoff() {
 /// PCDS_SOAK_STEP s); every PCDS_SOAK_REPORT s the size of each part of the state, and the
 /// network objects by what they stand for, are printed: what grows without end shows.
 /// PCDS_BENCH_SAVE=world.json cargo test soak_growth -- --ignored --nocapture
+#[cfg(target_os = "linux")]
 #[test]
 #[ignore]
 fn soak_growth() {
@@ -860,9 +874,11 @@ fn soak_growth() {
 }
 
 /// The CPU time of this thread (a loaded host stretches wall time, not this).
+#[cfg(target_os = "linux")]
 #[derive(Clone, Copy)]
 struct Cpu(Duration);
 
+#[cfg(target_os = "linux")]
 impl Cpu {
     fn now() -> Cpu {
         let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
@@ -876,22 +892,26 @@ impl Cpu {
 }
 
 /// Resident memory of this process, in KiB.
+#[cfg(target_os = "linux")]
 fn rss_kib() -> u64 {
     std::fs::read_to_string("/proc/self/statm").ok().and_then(|s| s.split_whitespace().nth(1)?.parse::<u64>().ok()).unwrap_or(0) * 4
 }
 
 /// The most resident memory this process has had, in KiB (VmHWM).
+#[cfg(target_os = "linux")]
 fn peak_kib() -> u64 {
     std::fs::read_to_string("/proc/self/status").ok().and_then(|s| s.lines().find_map(|l| l.strip_prefix("VmHWM:")?.split_whitespace().next()?.parse().ok())).unwrap_or(0)
 }
 
 /// The anonymous part of this process's resident memory, in KiB (RssAnon): the heap and the maps
 /// of malloc, without the program's and the libraries' files.
+#[cfg(target_os = "linux")]
 fn rss_anon_kib() -> u64 {
     std::fs::read_to_string("/proc/self/status").ok().and_then(|s| s.lines().find_map(|l| l.strip_prefix("RssAnon:")?.split_whitespace().next()?.parse().ok())).unwrap_or(0)
 }
 
 /// Bytes in malloc's free lists (glibc's mallinfo2): memory the process holds that nothing uses.
+#[cfg(target_os = "linux")]
 fn heap_free_bytes() -> u64 {
     // SAFETY: mallinfo2 only reads malloc's counters.
     unsafe { libc::mallinfo2() }.fordblks as u64
@@ -899,6 +919,7 @@ fn heap_free_bytes() -> u64 {
 
 /// Bytes malloc has handed out and not had back (glibc's mallinfo2): what the program holds,
 /// not what the process keeps resident after a free.
+#[cfg(target_os = "linux")]
 fn heap_bytes() -> u64 {
     // SAFETY: mallinfo2 only reads malloc's counters.
     let m = unsafe { libc::mallinfo2() };
@@ -907,6 +928,7 @@ fn heap_bytes() -> u64 {
 
 /// The memory each of the tables takes (PCDS_TEST_DATA), and what a start's load leaves of
 /// them: `cargo test --release tables_memory -- --ignored --nocapture`.
+#[cfg(target_os = "linux")]
 #[test]
 #[ignore]
 fn tables_memory() {
@@ -955,6 +977,7 @@ fn tables_memory() {
 
 /// Load, save and memory of a world of any size (PCDS_BENCH_SAVE): the times of each step of a
 /// start and of an autosave, and the memory they leave. `cargo test --release scale -- --ignored --nocapture`.
+#[cfg(target_os = "linux")]
 #[test]
 #[ignore]
 fn scale() {
@@ -1117,6 +1140,7 @@ fn scale() {
 /// Prints, per save, p50 / p95 / max (ms) of: serialize, memfd write, fd pass, memfd read, each
 /// restore step, and the stand (the sum). The verify check is not run (PCDS_DEV=flip-verify is a
 /// test aid). The front's own part (held frames, READY) is in its log line and record.
+#[cfg(unix)]
 #[test]
 #[ignore]
 fn flipbench() {

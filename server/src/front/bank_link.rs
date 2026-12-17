@@ -13,8 +13,12 @@
 //!
 //! and from the next bank, HELLO and READY, flip.rs (a flip) or supervise.rs (a restart).
 
-use std::os::fd::{AsRawFd, OwnedFd};
+#[cfg(unix)]
+use std::os::fd::AsRawFd;
+use crate::ipc::OwnedFd;
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command};
@@ -122,14 +126,19 @@ impl Front {
 
     /// A bank process on a socket of its own (its fd 3).
     pub(super) fn spawn(&self, bank: &str, fail: Option<&str>) -> Result<Bank, String> {
-        let (ours, theirs) = UnixStream::pair().map_err(|e| format!("socketpair: {e}"))?;
-        ours.set_nonblocking(true).map_err(|e| e.to_string())?;
         let exe = self.exe(bank);
         let mut command = Command::new(&exe);
-        command.arg("bank").arg(&self.dir).arg(&self.save).env("PCDS_IPC_FD", "3");
+        command.arg("bank").arg(&self.dir).arg(&self.save);
         if let Some(f) = fail {
             command.env("PCDS_DEV", format!("{},bank-fail={f}", crate::env("PCDS_DEV").unwrap_or_default()));
         }
+        #[cfg(windows)]
+        let (child, link) = crate::ipc_windows_spawn::spawn(command).map_err(|e| format!("{}: {e}", exe.display()))?;
+        #[cfg(unix)]
+        let (child, link) = {
+        let (ours, theirs) = UnixStream::pair().map_err(|e| format!("socketpair: {e}"))?;
+        ours.set_nonblocking(true).map_err(|e| e.to_string())?;
+        command.env("PCDS_IPC_FD", "3");
         let fd = theirs.as_raw_fd();
         // SAFETY: between fork and exec only async-signal-safe calls: dup2 and fcntl. fd 3 then
         // is the socket, without close-on-exec.
@@ -144,7 +153,9 @@ impl Front {
             });
         }
         let child = command.spawn().map_err(|e| format!("{}: {e}", exe.display()))?;
-        Ok(Bank { name: bank.to_string(), child, link: Link::new(ours), hello: None, started: Instant::now(), heard: Instant::now() })
+        (child, Link::new(ours))
+        };
+        Ok(Bank { name: bank.to_string(), child, link, hello: None, started: Instant::now(), heard: Instant::now() })
     }
 
     /// A rollback the previous front made for crashes is in the history of this one (the note

@@ -366,9 +366,9 @@ mod tests {
     #[test]
     fn the_script_that_makes_old_saves_makes_ones_the_import_reads() {
         let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/parity/mkold.py");
-        if std::process::Command::new("python3").arg("--version").output().is_err() {
-            return;
-        }
+        let Some(python) = ["python3", "python"].into_iter().find(|python| {
+            std::process::Command::new(python).arg("--version").output().is_ok_and(|out| out.status.success())
+        }) else { return };
         let mut cur = SaveFile::empty();
         cur.world = json!({"terraTokens": 5, "allTimeTerraTokens": 7, "unlockedGroups": "Pod4x,Jetpack2", "openedInstanceSeed": 0, "openedInstanceTimeLeft": 0, "logisticsPaused": false});
         cur.planets = vec![json!({"planetId": "Prime", "unitOxygenLevel": 11.5, "unitHeatLevel": 2.0, "unitPressureLevel": 3.0, "unitPlantsLevel": 4.0, "unitInsectsLevel": 0.0, "unitAnimalsLevel": 0.0, "unitPurificationLevel": -1.0})];
@@ -384,7 +384,7 @@ mod tests {
         let (from, to) = (dir.join("cur.json"), dir.join("old.json"));
         std::fs::write(&from, cur.to_text()).unwrap();
         for tokens in [false, true] {
-            let mut cmd = std::process::Command::new("python3");
+            let mut cmd = std::process::Command::new(python);
             cmd.args(["-I", script, &from.to_string_lossy(), &to.to_string_lossy()]);
             if tokens {
                 cmd.arg("--tokens");

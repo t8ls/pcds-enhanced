@@ -1,3 +1,5 @@
+#![cfg(unix)]
+
 //! The command line as the owner runs it, with the pcds program cargo built, an installation
 //! folder of its own (PCDS_HOME) and a unit name no server uses: what needs no game tables and
 //! no systemd user session (a stand-in systemctl first on the PATH plays systemd).

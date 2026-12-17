@@ -172,6 +172,7 @@ impl Front {
         if let Some(peak) = self.queue.settled(waiting) {
             info!("memory: {} MiB waited for the game at most; given back to the system", peak >> 20);
             // SAFETY: malloc_trim only returns free memory to the system.
+            #[cfg(unix)]
             unsafe { libc::malloc_trim(0) };
         }
     }
@@ -194,6 +195,7 @@ mod tests {
     use super::super::tests::{fake_bank, test_front};
     use super::super::transport::Conn;
     use super::*;
+    #[cfg(unix)]
     use std::time::Duration;
 
     /// All the clients' frames waiting for the bank have a total cap: past it the client with the most
@@ -257,6 +259,7 @@ mod tests {
     /// --nocapture --test-threads=1): a stall that holds 192 MiB of client frames (12000 of 16 KiB
     /// from 64 clients), released into a bank that reads again, and the resident memory of the
     /// process before, at the peak, after the queue drained, and after release_memory().
+    #[cfg(unix)]
     #[test]
     #[ignore]
     fn measure_memory_after_a_stall() {

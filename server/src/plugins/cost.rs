@@ -16,6 +16,9 @@ use super::*;
 
 /// CPU time of this thread in nanoseconds: what the work cost, not how long a loaded machine took to get to
 /// it (the development host runs at a load of 90).
+#[cfg(windows)]
+fn cpu_ns() -> u64 { 0 }
+#[cfg(unix)]
 fn cpu_ns() -> u64 {
     let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
     // SAFETY: clock_gettime fills the struct it is given.
