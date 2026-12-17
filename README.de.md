@@ -1,6 +1,6 @@
 # PCDS Enhanced
 
-[English](README.md) · **Deutsch** · [Français](README.fr.md) · [Linux-Vorschau 4](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.4) · [Testberichte und Fragen](https://github.com/t8ls/pcds-enhanced/issues/9)
+[English](README.md) · **Deutsch** · [Français](README.fr.md) · [Windows-Vorschau 5](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.5) · [Linux-Vorschau 4](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.4) · [Testberichte und Fragen](https://github.com/t8ls/pcds-enhanced/issues/9)
 
 Ein Community-Fork von [Planet Crafter Dedicated Server (PCDS)](https://github.com/perara/planet-crafter-dedicated-server) für eine gemeinsame Welt, die erreichbar bleibt, wenn der ursprüngliche Host das Spiel schließt. Die Beta zielt auf **The Planet Crafter 2.210** (Steam-Build **27444506**). Mitspieler nutzen den **unveränderten Steam-Client**.
 
@@ -24,26 +24,24 @@ Die Änderungen laufen auf dem Server. Rezepte, Planeten und der normale Spielfo
 
 Testet mit einer **Kopie** eures Vanilla-Spielstands und behaltet das Original als Sicherung. Nutzt einen separaten Datenordner für den Server. Das erfolgreiche Öffnen eines Spielstands zeigt noch nicht, dass er nach dem Weiterspielen auf dem Server wieder im Originalspiel funktioniert. Import und Rückweg werden separat geprüft.
 
-## Die 2.210-Beta ausprobieren
+## Einen Server für die 2.210-Beta starten
 
-Der Weg unter Linux: **Entpacken → `bash pcds-setup.sh` ausführen → über Steam beitreten.** In der [Anleitung](INSTALL.de.md) stehen Spielordner, SteamCMD, Save-Kopie und optionaler Systemdienst. [Linux-Vorschau 4 herunterladen](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.4) und in einen neuen Ordner entpacken.
+Wählt das Paket für den **Rechner, der den Server hostet**. Mitspieler treten in beiden Fällen mit dem normalen Steam-Client und passendem Spiel-Build bei.
 
-Lust, in derselben Welt weiterzuspielen, auch wenn der ursprüngliche Host längst offline ist? Probiert die frühe Linux-Vorschau mit einer frischen Testwelt aus. Zum Mitspielen reicht der normale Steam-Client.
-
-| Testbereich | Stand |
+| Weg | So geht’s los |
 | --- | --- |
-| **Linux x86_64** | Vorschau 3: TPC 2.210 / Steam-Build 27444506, glibc ab 2.35, mit Einrichtungsassistent. |
-| **T2-Startplattform** | Der Autostart übermittelt die von 2.210 erwartete Raketen-ID. Sichtbarer Aufstieg im Spiel bestätigt. |
-| **Wasser und Algen** | Der Assistent liest vier korrigierte Flächen aus deinen Spieldateien. Die Live-Nachführung ist aktiv. |
-| **Windows x64 nativ** | Portables ZIP in Arbeit; noch kein Download. |
+| **Windows x64, natives portables ZIP** | [Windows-Vorschau 5](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.5). In einen beschreibbaren Ordner entpacken und `PCDS-Launcher.exe` öffnen. Steam-Spielordner und getrennten Datenordner wählen, eine Testwelt anlegen oder eine JSON-Kopie importieren, dann starten und den Joincode kopieren. Ohne WSL, Docker oder VM. |
+| **Linux x86_64, natives Release** | [Linux-Vorschau 4](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.4). Auf dem Linux-Host entpacken und `bash pcds-setup.sh` starten. Für glibc ab 2.35, optional mit Systemdienst. Siehe [Linux-Installation und Upgrade](INSTALL.de.md). |
+| **Lokale Entwicklungs-VM** | Nur für Entwicklung und isolierte Tests. Sie ist kein Installationsweg und in keinem Download enthalten. Siehe [Entwicklung und Plattformen](docs/platforms-and-development.md). |
 
-[Vorschau 2](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.2) bleibt für TPC 2.208 / Steam-Build 27285103 verfügbar.
+**Windows braucht:** Windows x64, .NET Framework 4.8, die Microsoft Visual C++ x64-Laufzeit und das passende Spiel aus der eigenen Steam-Bibliothek. Das ZIP enthält weder Spieldateien noch Valve-DLLs. Der Launcher erklärt, wie ihr die passende Steamworks-DLL lokal bezieht oder auswählt. Windows-Vorschau 5 ist für Steam-Koop im Vordergrund gedacht, mit lokaler Admin-Schnittstelle. Keine Drittanbieter-WASM-Plugins, Linux-Hot-Updates oder direkten IP-Beitritte. Siehe [Windows-Kurzanleitung](packaging/windows/START-HERE.de.txt) und [Hinweise zum Paket](packaging/windows/README.md).
 
-Schreibt in [Testberichte und Fragen](https://github.com/t8ls/pcds-enhanced/issues/9), welche Linux-Distribution und welchen Paket-Build ihr nutzt und bis zu welchem Schritt ihr gekommen seid. Meldet gern auch, wenn alles klappt.
+Am besten erst eine frische Testwelt ausprobieren, dann bei Bedarf eine Kopie importieren. [Linux-Vorschau 2](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.2) bleibt für **TPC 2.208 / Steam-Build 27285103** verfügbar.
 
-- [Installation und Testablauf](INSTALL.de.md)
+Schreibt in [Testberichte und Fragen](https://github.com/t8ls/pcds-enhanced/issues/9), welche Plattform, Paketversion und welchen Steam-Build ihr nutzt und bei welchem Schritt es hakt. Joincodes und persönliche Pfade bitte aus Logs entfernen. Meldet euch auch gern, wenn alles klappt.
+
 - [Release-Checkliste](packaging/beta/RELEASE-CHECKLIST.md)
-- [Original-PCDS-Dokumentation](README.upstream.md) zur Architektur und als Referenz. Ihr Installer gehört zum Originalprojekt und installiert nicht diesen Fork.
+- [Original-PCDS-Dokumentation](README.upstream.md) zur Architektur und als Referenz. Ihr Installer installiert das Originalprojekt, nicht diesen Fork.
 
 ## Danksagung und Lizenz
 

@@ -1,3 +1,5 @@
+#![cfg(unix)]
+
 //! The admin API's answers, route by route, against a file (tests/golden/admin-api.txt): for each
 //! request the status and the shape of the JSON that comes back (its keys, nested, and the type of
 //! each value). A refactor that moves code between the front, the bank and admin.rs must not

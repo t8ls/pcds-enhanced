@@ -897,8 +897,8 @@ mod tests {
         assert!(check_keys("f", ["PCDS_HOME".to_string()]).unwrap_err().starts_with("f: unknown setting PCDS_HOME (remove the line"));
         check_keys("f", KNOBS.iter().filter(|k| k.read_only()).map(|k| k.key.to_string())).unwrap();
         let env = |pairs: &'static [(&'static str, &'static str)]| move |k: &str| pairs.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string());
-        assert_eq!(installation_file(&env(&[]), "/w/world.json", "access.json"), "/w/access.json");
-        assert_eq!(installation_file(&env(&[("PCDS_HOME", "/h")]), "/w/world.json", "rules.json"), "/h/rules.json");
+        assert_eq!(installation_file(&env(&[]), "/w/world.json", "access.json"), std::path::Path::new("/w").join("access.json").to_string_lossy());
+        assert_eq!(installation_file(&env(&[("PCDS_HOME", "/h")]), "/w/world.json", "rules.json"), std::path::Path::new("/h").join("rules.json").to_string_lossy());
     }
 
     fn rule_knobs() -> impl Iterator<Item = &'static Knob> {

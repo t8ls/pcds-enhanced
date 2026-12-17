@@ -535,6 +535,12 @@ impl SaveFile {
 /// banks may write at once, as when the front ends during a flip): each rename moves one whole
 /// file over the path. The file keeps its mode (a chmod 600 holds); a new one is 0600
 /// (rules.json and access.json hold the chat secret and webhook URLs).
+#[cfg(windows)]
+pub fn write_atomic(path: &str, bytes: &[u8]) -> std::io::Result<()> {
+    crate::util::replace_file(Path::new(path), bytes, 0o600).map_err(std::io::Error::other)
+}
+
+#[cfg(unix)]
 pub fn write_atomic(path: &str, bytes: &[u8]) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -569,6 +575,11 @@ pub fn write_atomic(path: &str, bytes: &[u8]) -> std::io::Result<()> {
 
 /// Removes what write_atomic left in `dir` when its process died mid-write: <name>.<pid>-<n>.tmp
 /// of a pid that no longer runs.
+#[cfg(windows)]
+pub fn sweep(_: &Path) {
+    // Conservatively leave interrupted write siblings instead of guessing that Windows PIDs are stale.
+}
+#[cfg(unix)]
 pub fn sweep(dir: &Path) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for name in entries.flatten().map(|e| e.file_name().to_string_lossy().to_string()) {
@@ -803,6 +814,7 @@ mod tests {
 
     /// A leftover of an earlier process with this pid and a counter value is not a reason to
     /// fail a write (containers start with the same pid every time), and it is not overwritten.
+    #[cfg(unix)]
     #[test]
     fn a_leftover_temporary_file_of_the_same_pid_does_not_fail_the_write() {
         let dir = std::env::temp_dir().join(format!("pcds-write-leftover-{}", std::process::id()));
@@ -820,6 +832,7 @@ mod tests {
 
     /// A file keeps its mode across writes, a new one is 0600, and the sweep removes only what
     /// writers that ended left.
+    #[cfg(unix)]
     #[test]
     fn writes_keep_the_mode_and_dead_writers_leftovers_are_swept() {
         use std::os::unix::fs::PermissionsExt;
@@ -850,6 +863,7 @@ mod tests {
 
     /// A path that is a link to a file of another mode (a planted /tmp/pcds-<pid>-... in front of
     /// the fallback snapshot, say) must not lend that file's mode to the world written over it.
+    #[cfg(unix)]
     #[test]
     fn a_link_in_the_way_does_not_lend_its_targets_mode() {
         use std::os::unix::fs::PermissionsExt;
@@ -1099,6 +1113,7 @@ mod tests {
 
     /// A backup cut short (by a file size limit here, as by a full disk) leaves nothing under a
     /// backup's name: the next save makes one again. In a child: the limit is per process.
+    #[cfg(unix)]
     #[test]
     fn a_cut_short_backup_is_not_kept() {
         use std::os::unix::process::CommandExt;

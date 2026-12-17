@@ -1,3 +1,5 @@
+#![cfg(unix)]
+
 //! Hot updates end to end (docs/hot-update.md), with the pcds program cargo built: a front and
 //! two banks of this build on a new world, the load test's players playing through flips, a
 //! flip whose new bank dies, a flip refused at its HELLO, a bank killed outside a flip, and

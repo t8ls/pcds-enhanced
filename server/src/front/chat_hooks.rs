@@ -291,6 +291,12 @@ fn post(agent: &ureq::Agent, url: &str, body: &str, secret: Option<&str>, retrie
 /// whole environment: the server's holds the admin and Steam tokens) with the event's JSON and
 /// a newline on stdin; its output, trimmed, is the reply. Past the timeout its whole group is
 /// killed, so a program that started others leaks none of them.
+#[cfg(windows)]
+fn exec(_: &[String], _: &str, _: Duration) -> Result<String, String> {
+    Err("external chat commands are not supported on Windows; use an HTTPS webhook".into())
+}
+
+#[cfg(unix)]
 fn exec(argv: &[String], body: &str, timeout: Duration) -> Result<String, String> {
     use std::io::Read;
     use std::os::unix::process::CommandExt;
@@ -516,6 +522,7 @@ mod tests {
         assert_eq!(h.feed.after(0, Duration::ZERO).1, 21);
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_exec_hook_gets_the_event_as_json_on_stdin_and_its_output_is_the_reply() {
         let Some(mut g) = test_game(save()) else { return };
@@ -535,6 +542,7 @@ mod tests {
 
     /// The program's environment holds no token of the server's, and past the timeout its
     /// whole process group dies, children included.
+    #[cfg(unix)]
     #[test]
     fn the_exec_hook_gets_no_secrets_and_leaks_no_processes() {
         // SAFETY: a test's own variable; no other test reads it.
@@ -555,6 +563,13 @@ mod tests {
         assert!(exec(&["sh".into(), "-c".into(), script], "{}", Duration::from_millis(300)).unwrap_err().contains("killed"));
         std::thread::sleep(Duration::from_millis(800));
         assert!(!marker.exists(), "the child left behind was killed");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn external_chat_programs_are_not_supported_on_windows() {
+        let error = exec(&["not-executed".into()], "{}", Duration::from_millis(200)).unwrap_err();
+        assert!(error.contains("not supported on Windows") && error.contains("HTTPS webhook"), "{error}");
     }
 
     /// While nobody is in the game (world.pauseWhenEmpty), replies are dropped, not kept for

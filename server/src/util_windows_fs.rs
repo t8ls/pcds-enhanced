@@ -40,14 +40,27 @@ fn wide(path: &Path) -> io::Result<Vec<u16>> {
 /// Save through an exclusive, unique sibling; do not clear or truncate the target on error.
 pub fn replace_file(path: &Path, bytes: &[u8], _unix_mode: u32) -> Result<(), String> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
+    replace_file_with_counter(path, bytes, &NEXT)
+}
+
+fn replace_file_with_counter(path: &Path, bytes: &[u8], next: &AtomicU64) -> Result<(), String> {
     let err = |e| format!("{}: {e}", path.display());
     let name = path.file_name().ok_or_else(|| format!("{}: no file name", path.display()))?;
-    let mut temp = name.to_os_string();
-    temp.push(format!(".pcds-new-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
-    let new = path.with_file_name(temp);
     let to = wide(path).map_err(err)?;
-    let from = wide(&new).map_err(err)?;
-    let mut file = OpenOptions::new().write(true).create_new(true).share_mode(0).open(&new).map_err(err)?;
+    let (mut file, new, from) = (0..1000).find_map(|_| {
+        let mut temp = name.to_os_string();
+        temp.push(format!(".pcds-new-{}-{}", std::process::id(), next.fetch_add(1, Ordering::Relaxed)));
+        let new = path.with_file_name(temp);
+        let from = match wide(&new) {
+            Ok(from) => from,
+            Err(e) => return Some(Err(e)),
+        };
+        match OpenOptions::new().write(true).create_new(true).share_mode(0).open(&new) {
+            Ok(file) => Some(Ok((file, new, from))),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => None,
+            Err(e) => Some(Err(e)),
+        }
+    }).unwrap_or_else(|| Err(io::Error::new(io::ErrorKind::AlreadyExists, "no unused save staging path"))).map_err(err)?;
     let result = file.write_all(bytes).and_then(|_| file.sync_all());
     drop(file);
     let result = result.and_then(|_| {
@@ -69,6 +82,19 @@ pub fn replace_file(path: &Path, bytes: &[u8], _unix_mode: u32) -> Result<(), St
 mod tests {
     use super::*;
     use std::io::{Read, Seek, SeekFrom};
+
+    #[test]
+    fn existing_staging_file_is_never_overwritten() {
+        let dir = std::env::temp_dir().join(format!("pcds-stage-collision-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("world.json");
+        let existing = dir.join(format!("world.json.pcds-new-{}-0", std::process::id()));
+        fs::write(&existing, b"previous writer").unwrap();
+        replace_file_with_counter(&path, b"new save", &AtomicU64::new(0)).unwrap();
+        assert_eq!(fs::read(&existing).unwrap(), b"previous writer");
+        assert_eq!(fs::read(&path).unwrap(), b"new save");
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn a_reader_denying_delete_does_not_destroy_the_last_good_save() {

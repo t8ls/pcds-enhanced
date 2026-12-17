@@ -1,0 +1,51 @@
+﻿PCDS Enhanced | Native Windows-x64-Vorschau
+The Planet Crafter 2.210 • Steam-App 1284190 • Steam-Build 27444506
+
+1. ZIP in einen beschreibbaren Ordner entpacken und PCDS-Launcher.exe öffnen.
+   Windows x64, .NET Framework 4.8, Microsoft Visual C++ x64-Laufzeit und
+   eine eigene passende Steam-Installation von The Planet Crafter.
+   Kein WSL, Docker, VM oder Windows-Dienst.
+   Falls VCRUNTIME140.dll fehlt: offizielles Microsoft-Paket installieren:
+   https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist
+2. Unter „Server-Optionen“ den Steam-Spielordner und einen separaten
+   Datenordner wählen. „Für Datenordner laden“, Optionen einstellen und
+   „Übernehmen“. Unter „Welt“ optional einen eigenen JSON-Spielstand als
+   Kopie importieren. Ohne Import entsteht beim ersten Start eine neue Welt.
+3. In „Übersicht“ auf „Starten“ klicken. Wenn die passende Steamworks-DLL
+   lokal fehlt, ist ein einmaliger geprüfter Download nach Zustimmung
+   möglich (ca. 5 MB, kein Login). „Nein“ öffnet die lokale Dateiauswahl.
+   Erstes Einlesen der Spieldaten kann einige Minuten dauern.
+4. Zum Spielen den Joincode aus der Übersicht verwenden. Vor dem Schließen
+   „Speichern und stoppen“ klicken und auf „Server beendet“ warten.
+
+Optionen: Steam-Koop, Pause bei leerer Welt, Speicherintervall und unter
+„Erweiterte Optionen“ Spielerlimit, Backups und eigene DLCs. Änderungen
+gelten für alle Welten im gewählten Datenordner ab dem nächsten Start.
+0 Minuten: nur manuell oder beim Stoppen speichern. Bei Pause bleibt
+der Server erreichbar. Es läuft immer nur eine Welt gleichzeitig.
+
+Vorschau: Für Tests gedacht; keine Leistungszusage für Dauerbetrieb.
+Kein WASM-Plugin-Support: Keinen Linux-Plugins-Ordner oder Plugin-Dateien
+übernehmen. Keine direkten IP-Beitritte, öffentliche Admin-Schnittstelle
+oder Linux-Hot-Updates. Der persönliche Spielstand wird nicht ersetzt.
+Falls der Pfad zu lang ist: kürzere Programm- und Datenordner verwenden.
+
+Zusätzliche Valve-DLLs, Spielassets, Spielstände und Anmeldedaten sind nicht
+enthalten. Siehe STEAMWORKS-LOKAL.de.md zum lokalen Weg bei Bedarf.
+Beim Update zuerst sauber stoppen, die neue Version in einen neuen
+Programmordner entpacken und denselben Datenordner auswählen. Linux-Umstieg:
+nur sauber gespeichertes reguläres JSON importieren, keine Snapshot-Dateien
+umbenennen/löschen und keine komplette Linux-Installation übernehmen.
+
+Vor dem Ausführen Version/Herkunft und SHA256SUMS des Releases prüfen.
+
+LICENSE / STEAMWORKS LINKING EXCEPTION
+PCDS is GPL-3.0-or-later; see LICENSE. From the upstream license notice:
+As an additional permission under section 7 of the GNU GPL version 3, you may link this program
+with the Steamworks SDK (libsteam_api) and convey the result, without that part being
+covered by this license.
+
+The generated THIRD_PARTY_LICENSES also describes the upstream Linux/Docker
+bundle. This Windows ZIP does not contain any Steamworks library. The
+permission above concerns PCDS; it is not permission to redistribute Valve
+files. This is an independent community server, not a Miju or Valve product.

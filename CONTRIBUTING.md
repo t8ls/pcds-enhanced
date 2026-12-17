@@ -15,6 +15,10 @@ Thank you for helping. This page is what a change needs to be merged.
 
 ## Build and test
 
+The [platform and development guide](docs/platforms-and-development.md) distinguishes the
+optional development VM, the native Linux package and the native Windows package. Windows native build and packaging use
+[the MSVC recipe](packaging/windows/README.md), not the Linux commands below.
+
 You need Rust 1.88 or newer (`rustup`), `make`, Python 3 and, for the scripts, `shellcheck`.
 
 ```bash

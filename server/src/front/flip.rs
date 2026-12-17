@@ -22,7 +22,7 @@
 //! flip's outcome is recorded as failed. The world stands from HANDOFF to READY only (tens of
 //! milliseconds). Recovering is the same hand-over without an old bank: the live one died.
 
-use std::os::fd::OwnedFd;
+use crate::ipc::OwnedFd;
 use std::time::{Duration, Instant, SystemTime};
 
 use super::bank_link::{hello_of, Bank};
@@ -415,6 +415,7 @@ mod tests {
 
     /// Flip 1 timed out and the old bank was told to go on; its late snapshot comes while
     /// flip 2 waits for its own: dropped, and flip 2 takes only the snapshot of its HANDOFF.
+    #[cfg(unix)]
     #[test]
     fn a_flip_takes_only_the_snapshot_of_its_own_handoff() {
         let mut front = test_front();

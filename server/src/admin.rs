@@ -557,6 +557,7 @@ mod tests {
     }
 
     /// A journalctl that never answers is killed at the limit, with a note that says what to do.
+    #[cfg(unix)]
     #[test]
     fn a_stuck_journal_does_not_hold_the_connection() {
         use std::os::unix::fs::PermissionsExt;

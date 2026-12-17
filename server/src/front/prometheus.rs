@@ -443,6 +443,7 @@ mod tests {
         let v = |n: &str, l: &[(&str, &str)]| value(&samples, n, l).unwrap_or_else(|| panic!("no {n}\n{text}"));
         assert_eq!((v("pcds_crashes_total", &[]), v("pcds_watchdog_kills_total", &[]), v("pcds_flips_failed_total", &[]), v("pcds_queue_dropped_clients_total", &[]), v("pcds_queue_dropped_bytes_total", &[])), (3.0, 1.0, 2.0, 4.0, 99.0));
         assert_eq!((v("pcds_flip_last_stand_seconds", &[]), v("pcds_world_running", &[]), v("pcds_connections", &[("transport", "ip")]), v("pcds_connections", &[("transport", "steam")])), (0.0125, 0.0, 1.0, 0.0));
+        #[cfg(unix)]
         assert!(v("pcds_memory_resident_bytes", &[("process", "front")]) > 0.0 && value(&samples, "pcds_memory_resident_bytes", &[("process", "bank")]).is_none());
         // What the bank says is the status of a running world: the front adds its part to it.
         let bank = json!({"status": {"state": "running", "serverVersion": "0.8.0", "players": [{"id": 1}]}, "plugins": [], "bank": {"maxPlayers": 16}});

@@ -39,6 +39,37 @@ Every release has two parts a reader can rely on:
   It then launches the rocket automatically. An occupied pad does not consume
   another set of ingredients. Ordinary inventory-based autocrafters are unchanged.
 
+## [0.9.0-preview.5] - 2026-12-17
+
+### Breaking changes
+
+* None for existing Linux Preview 4 installations. This is the first native Windows
+  preview; no previous Windows installation is required.
+
+### Added
+
+* Native Windows x64 portable preview for The Planet Crafter 2.210, Steam build 27444506.
+  It includes a desktop launcher for local game discovery, a separate state folder, copied
+  JSON imports, Steam invite codes, and graceful save-and-stop. No WSL, VM, Docker or
+  Windows service is required. Game assets and Valve DLLs are not distributed.
+* Windows uses a separate native server process for the world with a bounded, authenticated
+  local connection. It retains atomic JSON saves and refuses to start on a newer Linux
+  recovery snapshot rather than opening an older world silently.
+
+### Compatibility
+
+* Linux stays on Preview 4, with its existing native setup and service upgrade path.
+* Windows is a Steam co-op preview with localhost-only admin, no third-party WASM
+  plugin support, no direct-IP joins and no Linux-style live updates.
+
+### Upgrade
+
+* Stop and save first. For a newer Windows package, unpack it into a new program
+  directory and point it to the same separate state folder. Keep a save backup.
+* To move a Linux world to Windows, first recover it on matching Linux if necessary,
+  then save and stop it normally. Import a copy of the regular JSON into a fresh
+  Windows state folder; do not rename or delete any Linux recovery snapshot.
+
 ## [0.8.10] - 2026-11-08
 
 ### Breaking changes

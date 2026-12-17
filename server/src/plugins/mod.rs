@@ -1519,8 +1519,24 @@ pub fn read_folder(folder: &Path) -> Loaded {
 /// opened without waiting so that even a pipe is looked at and refused.
 pub(crate) fn read_regular(path: &Path, max: usize) -> std::io::Result<Vec<u8>> {
     use std::io::{Error, ErrorKind, Read};
-    use std::os::unix::fs::OpenOptionsExt;
-    let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY).open(path)?;
+    #[cfg(unix)]
+    let file = {
+        use std::os::unix::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY).open(path)?
+    };
+    #[cfg(windows)]
+    let file = {
+        if !std::fs::symlink_metadata(path)?.is_file() {
+            return Err(Error::new(ErrorKind::InvalidInput, "not a regular Windows plugin file"));
+        }
+        use std::os::windows::fs::OpenOptionsExt;
+        // OPEN_REPARSE_POINT avoids following reparse targets substituted after the first check.
+        let file = std::fs::OpenOptions::new().read(true).custom_flags(0x0020_0000).open(path)?;
+        if file.metadata()?.file_type().is_symlink() {
+            return Err(Error::new(ErrorKind::InvalidInput, "not a regular Windows plugin file"));
+        }
+        file
+    };
     let meta = file.metadata()?;
     if !meta.is_file() {
         return Err(Error::new(ErrorKind::InvalidInput, "not a regular file"));

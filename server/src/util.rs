@@ -39,6 +39,7 @@ pub fn fix_malloc_threshold() {
     // SAFETY: mallopt only sets one of malloc's tunables; nothing is allocated yet that it could
     // matter to, and no other thread runs.
     #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     unsafe { libc::mallopt(libc::M_MMAP_THRESHOLD, 128 * 1024) };
 }
 

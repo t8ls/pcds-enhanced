@@ -1,6 +1,6 @@
 # PCDS Enhanced
 
-[English](README.md) · [Deutsch](README.de.md) · **Français** · [Aperçu Linux 4](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.4) · [Retours de test et questions](https://github.com/t8ls/pcds-enhanced/issues/9)
+[English](README.md) · [Deutsch](README.de.md) · **Français** · [Aperçu Windows 5](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.5) · [Aperçu Linux 4](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.4) · [Retours de test et questions](https://github.com/t8ls/pcds-enhanced/issues/9)
 
 PCDS Enhanced est un fork communautaire de [Planet Crafter Dedicated Server (PCDS)](https://github.com/perara/planet-crafter-dedicated-server). L’idée : retrouver la même partie entre amis sans attendre que la personne qui l’a lancée soit en ligne. Tant que le serveur tourne, chacun peut revenir dans le monde partagé.
 
@@ -13,24 +13,21 @@ La bêta cible **The Planet Crafter 2.210**, build Steam **27444506**. Les joueu
 - **Inventaires et construction :** les transferts en masse respectent les filtres des machines, notamment celui du séquenceur génétique. Si le raccordement de deux modules d’habitat fait disparaître une porte ou une fenêtre construite, le serveur restitue les matériaux.
 - **Planètes :** des corrections côté serveur évitent que les règles de progression d’une planète s’appliquent par erreur à une autre.
 
-## Essayer la bêta 2.210
+## Héberger un serveur pour la bêta 2.210
 
-Sous Linux : **décompressez l’archive → lancez `bash pcds-setup.sh` → rejoignez la partie via Steam**. Le [guide (anglais)](INSTALL.md) explique comment choisir les fichiers du jeu, copier une sauvegarde et installer, si besoin, un service système. [Téléchargez l’aperçu Linux 4](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.4) et décompressez l’archive dans un nouveau dossier.
+Choisissez l’archive pour **la machine qui héberge le serveur**. Dans les deux cas, les joueurs rejoignent la partie avec le client Steam d’origine et la version du jeu correspondante.
 
-Envie de retrouver votre monde entre amis même quand la personne qui a lancé la partie est hors ligne ? Essayez l'aperçu Linux 4 sur un nouveau monde de test. Pour rejoindre la partie, le jeu Steam non modifié suffit.
-
-| À tester | État actuel |
+| Solution | Pour démarrer |
 | --- | --- |
-| **Linux x86_64** | Aperçu 3 : TPC 2.210 / build Steam 27444506, glibc 2.35 ou ultérieure, assistant inclus. |
-| **Plateforme T2** | Le serveur transmet l’identifiant de la fusée attendu par la version 2.210. Décollage visible confirmé en jeu. |
-| **Eau et algues** | L’assistant lit quatre surfaces corrigées dans les fichiers du jeu. Le suivi du niveau de l’eau est activé. |
-| **Windows x64 natif** | ZIP portable en cours de préparation ; aucun téléchargement disponible. |
+| **Windows x64, ZIP portable natif** | [Aperçu Windows 5](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.5). Décompressez le ZIP dans un dossier où vous pouvez écrire et ouvrez `PCDS-Launcher.exe`. Sélectionnez le jeu installé via Steam et un dossier de données distinct. Créez un monde de test ou importez une copie JSON, puis lancez le serveur et copiez le code d’invitation. Sans WSL, Docker ni machine virtuelle. |
+| **Linux x86_64, version native** | [Aperçu Linux 4](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.4). Décompressez l’archive sur l’hôte Linux et lancez `bash pcds-setup.sh`. glibc 2.35 ou ultérieure ; service système facultatif. Voir le [guide Linux en anglais](INSTALL.md) ou [en allemand](INSTALL.de.md). |
+| **Machine virtuelle de développement locale** | Elle sert au développement et aux tests isolés. Ce n’est pas un mode d’installation et elle n’est incluse dans aucune archive. Voir les [options de développement et d’hébergement (anglais)](docs/platforms-and-development.md). |
 
-[L’aperçu 2](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.2) reste disponible pour TPC 2.208 / build Steam 27285103.
+**Prérequis Windows :** Windows x64, .NET Framework 4.8, l’environnement d’exécution Microsoft Visual C++ x64 et la bonne version du jeu dans votre bibliothèque Steam. Le ZIP ne contient ni fichiers du jeu ni DLL Valve. Le lanceur indique comment obtenir ou choisir localement la DLL Steamworks compatible. L’aperçu Windows 5 est destiné à la coopération via Steam, en premier plan, avec administration locale uniquement. Pas de plugins WASM tiers, de mise à jour à chaud Linux ni de connexion directe par IP. Voir le [guide de démarrage Windows (allemand)](packaging/windows/START-HERE.de.txt).
 
-Consultez le guide d'installation [en anglais](INSTALL.md) ou [en allemand](INSTALL.de.md). Dans le [fil de retours de test](https://github.com/t8ls/pcds-enhanced/issues/9), indiquez votre distribution, l'identifiant du paquet et l'étape où vous avez rencontré un problème. Dites-nous aussi si tout fonctionne !
+Commencez par un monde de test neuf. Pour reprendre une partie existante, importez une **copie** JSON dans un dossier distinct et gardez l’original intact. Une sauvegarde importée n’est pas forcément réutilisable dans le jeu d’origine après avoir joué sur le serveur. [L’aperçu Linux 2](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.2) reste disponible pour **TPC 2.208 / build Steam 27285103**.
 
-**Sauvegardes existantes :** testez sur une **copie**, dans un dossier de données séparé, et gardez l’original intact. Le fait qu’une sauvegarde s’ouvre sur le serveur ne garantit pas qu’elle pourra être réutilisée dans le jeu d’origine après avoir joué sur le serveur.
+Dans le [fil de retours de test](https://github.com/t8ls/pcds-enhanced/issues/9), indiquez votre plateforme, la version du paquet, le build Steam et l’étape où un problème est apparu. Retirez les codes d’invitation et les chemins personnels des journaux. Vos retours positifs sont aussi les bienvenus !
 
 ## Remerciements et licence
 

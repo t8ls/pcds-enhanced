@@ -831,6 +831,7 @@ mod tests {
     }
 
     /// By hand: cargo test --release bincodec::tests::speed -- --ignored --nocapture
+    #[cfg(unix)]
     #[test]
     #[ignore]
     fn speed() {
