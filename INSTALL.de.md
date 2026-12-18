@@ -14,12 +14,12 @@ Diese Anleitung gilt für Linux. Für Windows x64 gilt die [Windows-Kurzanleitun
 
 **Spiel auf dem Host:** Benötigt wird The Planet Crafter **2.210, Steam-Build 27444506**, nicht der Entwicklungszweig. Wähle den Ordner, der `Planet Crafter_Data` enthält (Tab vervollständigt Pfade). Für den Download braucht SteamCMD ein Konto mit dem Spiel. SteamCMD fragt Passwort und Steam Guard selbst interaktiv ab; beides gehört nicht in ein Skript. SteamCMD kann seine Sitzung lokal verwalten. Der Spiele-Download und das spätere anonyme Steam-Hosting sind getrennt. Das ZIP enthält keine Spieldateien.
 
-**Wasserflächen:** Der Assistent liest und prüft die fünf fehlenden Wasserflächen auf Prime, Skeo, Toxicity und Humble aus deinen eigenen Spieldateien, bevor er die Testwelt anlegt. Bei einer frischen Linux-Vorschau-6-Installation brauchst du keinen separaten Algenpatch. Schlägt die Prüfung fehl, legt der Assistent keine Welt an und überschreibt keine.
+**Wasserflächen:** Der Assistent liest und prüft die sechs geprüften ergänzenden Wasserflächen auf Prime, Skeo, Toxicity und Humble (IceMountain und CrystalFields) aus deinen eigenen Spieldateien, bevor er die Testwelt anlegt. Bei einer frischen Linux-Vorschau-7-Installation brauchst du keinen separaten Algenpatch. Schlägt die Prüfung fehl, legt der Assistent keine Welt an und überschreibt keine.
 
 **Spielstände:** Der Assistent kopiert die ausgewählte JSON und lässt das Original unverändert. Separate Regeln des bisherigen Servers werden nicht importiert. DLCs kannst du später bei gestoppter Welt mit `bash pcds-setup.sh dlc` ändern. Für einen ersten Test empfiehlt sich eine neue Welt. Ein erfolgreicher Import beweist keinen problemlosen Rückweg ins Originalspiel.
 
 
-**Bestehende Linux-Installation für 2.210:** Der 2.208-Updater unten ist dafür nicht geeignet. Sichere die gestoppte Welt. Für einen Test mit dem vollständigen Vorschau-6-Paket importiere eine reguläre Spielstandkopie unter einem separaten, unprivilegierten Linux-Konto. Die Einrichtung legt die Daten in dessen Home ab. Dienst und Dateien der bisherigen Installation bleiben unangetastet. Nicht nur die Serverdatei ersetzen und keine Prüfmarke von Hand anlegen.
+**Bestehende Linux-Installation für 2.210:** Der 2.208-Updater unten ist dafür nicht geeignet. Sichere die gestoppte Welt. Für einen Test mit dem vollständigen Vorschau-7-Paket importiere eine reguläre Spielstandkopie unter einem separaten, unprivilegierten Linux-Konto. Die Einrichtung legt die Daten in dessen Home ab. Dienst und Dateien der bisherigen Installation bleiben unangetastet. Nicht nur die Serverdatei ersetzen und keine Prüfmarke von Hand anlegen.
 
 ## Bestehenden Dienst von 2.208 aktualisieren
 

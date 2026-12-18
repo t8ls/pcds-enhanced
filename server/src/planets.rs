@@ -373,7 +373,7 @@ pub mod tests {
 
 
     #[test]
-    #[ignore = "release gate: requires a fresh 2.210 format-6 export from an owned game"]
+    #[ignore = "release gate: requires a fresh 2.210 format-7 export from an owned game"]
     fn fresh_2210_world_finds_humble_water_and_grows_both_algae_tiers() {
         let (net, data, spec, scenes) = crate::game::test_tables().expect("fresh 2.210 game tables required");
         assert_eq!(net.game_version, "2.210");
@@ -397,10 +397,25 @@ pub mod tests {
                 _ => panic!("Ti {total}: hit={hit:?} vs {expected:?}"),
             }
         }
+        // CrystalFields (1): the user's second T2 is on a different dynamic surface.
+        let shallow_ray = [1405.644, 279.9541, 460.3202];
+        for (total, expected) in [(0.19e9, None), (0.20e9, Some(271.5541)),
+            (0.45e9, Some(273.2541)), (0.70e9, Some(274.9541)), (2.1e9, Some(274.9541))] {
+            for u in &mut game.units.planet_mut(planet).unwrap().units {
+                if u.kind == crate::units::Kind::Terraformation { u.total = total; }
+            }
+            let hit = crate::water::surface_below(&mut game, shallow_ray, 50.0);
+            match (hit, expected) {
+                (Some(y), Some(expected)) => assert!((y - expected).abs() < 0.02, "shallow Ti {total}: {y} vs {expected}"),
+                (None,None) => {},
+                _ => panic!("shallow Ti {total}: hit={hit:?} vs {expected:?}"),
+            }
+        }
         let build = crate::machines::tests::build;
         let t1 = build(&mut game, "AlgaeGenerator1", [485.0, 222.2642, 1165.0]);
         let t2 = build(&mut game, "AlgaeGenerator2", [478.2061, 222.2642, 1159.504]);
         let dry = build(&mut game, "AlgaeGenerator2", [478.0, 222.2642, 100.0]);
+        let shallow = build(&mut game, "AlgaeGenerator2", [1405.644, 274.9541, 460.3202]);
         crate::machines::tick(&mut game);
         let count = |id| {
             let ids = &game.inventories[&game.wos[&id].secondary_inventories[0]].items;
@@ -408,6 +423,9 @@ pub mod tests {
             ids.len()
         };
         assert_eq!((count(t1), count(t2), count(dry)), (5, 15, 0));
+        let ids = &game.inventories[&game.wos[&shallow].secondary_inventories[0]].items;
+        assert_eq!(ids.len(), 15);
+        assert!(ids.iter().all(|id| (game.wos[id].position[1]-274.8541).abs()<0.03));
     }
 
     /// The server cannot check DLC ownership, so the operator states it (world.dlcPlanets): travel to

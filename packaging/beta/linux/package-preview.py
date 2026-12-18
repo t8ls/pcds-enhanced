@@ -48,7 +48,7 @@ def main():
     permission = next(p for p in readme.split('\n\n') if p.startswith('As an additional permission under section 7'))
     files = {'pcds': runtime, 'prepare-steam-api.sh': helper,
              'STEAMWORKS-LINKING-EXCEPTION.txt': (permission + '\n').encode()}
-    for name in ('pcds-install-service.sh', 'START-HERE.de.txt', 'PREVIEW.md'):
+    for name in ('pcds-install-service.sh', 'START-HERE.de.txt', 'PREVIEW.md', 'check-tables.py'):
         files[name] = (here / name).read_text(encoding='utf-8').encode()
     setup = (here / 'pcds-setup.sh').read_text(encoding='utf-8')
     for key, value in {'PCDS_BINARY_SHA': digest(runtime), 'STEAM_HELPER_SHA': digest(helper),

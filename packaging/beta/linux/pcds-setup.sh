@@ -38,7 +38,7 @@ steam_runtime() {
 run_world() {
     [[ -d "$state" && ! -L "$state" && -f "$state/.ready" && -s "$state/world.json" && -f "$state/data/2.210/netdata.json" ]] ||
       die 'Keine eingerichtete Testwelt. Zuerst bash pcds-setup.sh aufrufen.'
-    [[ -f "$state/.water-surfaces-v2" ]] ||
+    [[ -f "$state/.water-surfaces-v3" && -f "$state/data/2.210/tables-format" && $(<"$state/data/2.210/tables-format") == 7 ]] ||
       die 'Diese Testwelt hat noch keine geprüften Wassertabellen. Spielstand sichern und mit dem passenden Vorschaupaket in einer getrennten Installation importieren.'
     steam_runtime
     command -v flock >/dev/null || die 'flock fehlt (Paket util-linux).'
@@ -163,6 +163,8 @@ PYDLC
 if [[ "$mode" == dlc ]]; then edit_dlcs; exit; fi
 
 if [[ -f "$state/.ready" && ! -L "$state" ]]; then
+    [[ -f "$state/.water-surfaces-v3" && -f "$state/data/2.210/tables-format" && $(<"$state/data/2.210/tables-format") == 7 ]] ||
+      die 'Vorhandene Testwelt hat ältere Tabellen. Nicht überschrieben. Für diese Vorschau eine Sicherungskopie in einem getrennten Serverkonto importieren.'
     printf 'Testwelt existiert bereits: %s\nZum Starten: bash pcds-setup.sh run\nFür einen Systemdienst: bash pcds-setup.sh service\n' "$state"
     exit 0
 fi
@@ -271,6 +273,7 @@ case "$world_choice" in
     ;;
   *) die 'Bitte 1 oder 2 auswählen.' ;;
 esac
+command -v python3 >/dev/null || die 'Python 3 fehlt für die Prüfung der Spieldaten.'
 steam_runtime
 bash ./prepare-steam-api.sh
 mkdir -p -- "$(dirname -- "$state")"
@@ -283,12 +286,13 @@ grep -Eq ': game tables for 2\.210[[:space:]]*$' "$staging/read-game.log" ||
     die 'Der Server hat keine Spieldaten für 2.210 bestätigt. Keine Testwelt angelegt.'
 [[ "$(cat -- "$staging/data/2.210/buildid")" == 4ebc5a11f68e91db ]] ||
     die 'Die Spielinstallation stimmt nicht mit dem geprüften 2.210-Build überein.'
-for spec in Planet-Prime:1 Planet-Skeo:1 Planet-Toxicity:2 Planet-Humble:1; do
+for spec in Planet-Prime:1 Planet-Skeo:1 Planet-Toxicity:2 Planet-Humble:2; do
     planet=${spec%:*}; count=${spec##*:}
     grep -Fxq "read-game: $planet: $count supplemental water surface(s) read from local colliders" "$staging/read-game.log" ||
         die "Wasserflächen für $planet konnten nicht bestätigt werden. Keine Testwelt angelegt."
 done
-touch -- "$staging/.water-surfaces-v2"
+python3 "$pkg/check-tables.py" "$staging/data/2.210" || die 'Wassertabellen nicht bestätigt. Keine Testwelt angelegt.'
+touch -- "$staging/.water-surfaces-v3"
 if [[ -n "$save" ]]; then
     printf '\nBei einer Welt auf einem DLC-Planeten muss dieser ausgewählt sein.\n'
     dlcs=()

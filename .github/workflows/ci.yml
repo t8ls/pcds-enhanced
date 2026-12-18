@@ -106,6 +106,8 @@ jobs:
       - run: shellcheck -S error install.sh docker/entrypoint.sh docker/test.sh tools/flip-gate.sh scripts/release-notes
       # The scripts in tools/ are run by hand, never here; they only have to parse.
       - run: for f in tools/*/*.sh; do bash -n "$f"; done
+      - run: for f in packaging/beta/linux/*.sh; do bash -n "$f" || exit; done
+      - run: python3 packaging/beta/linux/test-check-tables.py
       - run: python3 -m compileall -q tools && find tools -name __pycache__ -prune -exec rm -rf {} +
       # Every section of CHANGELOG.md is dated and has its Breaking changes and Upgrade parts: the
       # release workflow takes the release text from it (docs/hot-update.md, release checklist).
