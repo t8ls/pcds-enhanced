@@ -64,17 +64,7 @@ stage)
   install -m 755 "$self/launcher-2210.sh" "$tmp/launcher-2210.sh"
   printf '%s\n' "$state" > "$tmp/state-path"
   LD_LIBRARY_PATH="$pkg" "$tmp/pcds" read-game "$game" "$tmp/tables"
-  [[ $(cat "$tmp/tables/buildid") == 4ebc5a11f68e91db ]] || die 'Andere Daten als 2.210 extrahiert.'
-  python3 - "$tmp/tables" <<'PY'
-import json,sys
-from pathlib import Path
-p=Path(sys.argv[1])
-assert json.loads((p/'netdata.json').read_text())['gameVersion']=='2.210'
-assert (p/'tables-format').read_text().strip()=='6'
-for planet, n in [('Prime',1),('Skeo',1),('Toxicity',2),('Humble',1)]:
-    rows=json.loads((p/'scenes'/f'{planet}.json').read_text())['waterVolumes']
-    assert sum(r.get('ignoreForEnergyDetection') is True for r in rows)==n, planet
-PY
+  python3 "$self/check-tables.py" "$tmp/tables" || die 'Wassertabellen nicht bestätigt. Nichts aktiviert.'
   mv -Tn -- "$tmp" "$dest"
   [[ ! -e "$tmp" ]] || die 'Gleichzeitige Vorbereitung erkannt; bestehendes Update unangetastet.'
   echo '2.210 vorbereitet. Dienst, Spielstand und Startskript unverändert.'
@@ -87,7 +77,7 @@ activate|rollback)
   safe_lock
   if [[ "$mode" == activate ]]; then
     check_binary "$dest/pcds"
-    [[ $(cat "$dest/tables/buildid") == 4ebc5a11f68e91db ]] || die 'Neue Tabellen fehlen.'
+    python3 "$self/check-tables.py" "$dest/tables" || die 'Wassertabellen nicht bestätigt. Nichts aktiviert.'
     if cmp -s "$launcher" "$dest/launcher-2210.sh"; then echo '2.210 ist schon aktiviert.'; exit 0; fi
     if [[ -e "$backup" || -L "$backup" ]]; then
       [[ -f "$backup" && ! -L "$backup" && -O "$backup" ]] && cmp -s "$launcher" "$backup" || die 'Startskript nach dem Backup verändert. Nichts überschrieben.'

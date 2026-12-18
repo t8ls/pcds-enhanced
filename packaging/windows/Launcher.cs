@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -27,7 +27,7 @@ static class Program {
 }
 sealed class Launcher : Form {
  const string Fingerprint = "4ebc5a11f68e91db";
- const string TablesFormat = "6";
+ const string TablesFormat = "7";
  const string SteamApiSha = "eb17909a76668cf9ae0b92a618a34a50f6c73d3a6787cb4dd8ce36a8b10bfb75";
  readonly string package = AppDomain.CurrentDomain.BaseDirectory;
  readonly TextBox game = new TextBox(), state = new TextBox(), log = new TextBox(), code = new TextBox();
@@ -615,15 +615,53 @@ static JavaScriptSerializer Json() { return new JavaScriptSerializer { MaxJsonLe
    throw new InvalidOperationException("Die Spieltabellen haben nicht Format "+TablesFormat+". Der alte Spielstand wird nicht geändert.");
   var scene=ReadObject(ExistingText(Path.Combine(folder,"scenes","Humble.json")));
   var rows=Value(scene,"waterVolumes",null) as System.Collections.IEnumerable;
-  if(rows==null || !rows.Cast<object>().OfType<Dictionary<string,object>>().Any(HumbleWaterSurface))
-   throw new InvalidOperationException("Die korrigierte Humble-Wasserfläche fehlt in den Spieltabellen.");
+  var water=rows==null ? new Dictionary<string,object>[0] : rows.Cast<object>().OfType<Dictionary<string,object>>().ToArray();
+  if(water.Count(HumbleIceMountain)!=1)
+   throw new InvalidOperationException("Die dynamische Humble-Wasserfläche IceMountain fehlt oder ist nicht eindeutig.");
+  if(water.Count(HumbleCrystalFields)!=1)
+   throw new InvalidOperationException("Die dynamische Humble-Wasserfläche CrystalFields fehlt oder ist nicht eindeutig.");
  }
- static bool HumbleWaterSurface(Dictionary<string,object> row) {
+ static bool HumbleIceMountain(Dictionary<string,object> row) {
+  return HumbleWaterSurface(row,"TerraformStage7-Herbs","TerraformStage8-Trees",
+   463.19995,1292.3,197.6,222.0,222.2642,3.8406825,1.0,5.593,-0.13235155,0.9912029);
+ }
+ static bool HumbleCrystalFields(Dictionary<string,object> row) {
+  return HumbleWaterSurface(row,"TerraformStage6-Moss","TerraformStage7-Herbs",
+   1393.0,567.0,271.02573,274.42572,274.95413,2.8650403,1.2496468,4.603801,0.3288748,0.9443735);
+ }
+ static bool HumbleWaterSurface(Dictionary<string,object> row,string first,string last,
+      double x,double z,double yStart,double yEnd,double boxY,double sx,double sy,double sz,double qy,double qw) {
+  var root=Value(row,"root",null) as Dictionary<string,object>;
+  var box=Value(row,"box",null) as Dictionary<string,object>;
+  if(!Object.Equals(Value(row,"active",null),true) || !Object.Equals(Value(row,"ignoreForEnergyDetection",null),true) ||
+     Value(row,"storyInterpolation",null)!=null || root==null || box==null ||
+     !WaterVector(root,"position",0.002,x,yEnd,z) || !WaterVector(root,"rotation",0.0001,0,qy,0,qw) ||
+     !WaterVector(box,"position",0.002,x,boxY,z) || !WaterVector(box,"rotation",0.0001,0,qy,0,qw) ||
+     !WaterVector(box,"scale",0.002,sx,sy,sz) || !WaterVector(box,"center",0.002,0,-23.389906,0) ||
+     !WaterVector(box,"size",0.002,100,46.77979,100)) return false;
   var positioning=Value(row,"positioning",null) as Dictionary<string,object>;
-  return Object.Equals(Value(row,"ignoreForEnergyDetection",null),true)
-   && Value(row,"box",null) is Dictionary<string,object> && positioning!=null
-   && Object.Equals(Value(positioning,"startTerraformStage",null),"TerraformStage:TerraformStage7-Herbs")
-   && Object.Equals(Value(positioning,"endTerraformStage",null),"TerraformStage:TerraformStage8-Trees");
+  var activators=Value(row,"activators",null) as System.Collections.IList;
+  var activator=activators!=null && activators.Count==1 ? activators[0] as Dictionary<string,object> : null;
+  return HumbleCurve(positioning,first,last,x,z,yStart,yEnd) &&
+   activator!=null && Object.Equals(Value(activator,"type",null),"WorldUnitPositioning") &&
+   HumbleCurve(Value(activator,"fields",null) as Dictionary<string,object>,first,last,x,z,yStart,yEnd);
+ }
+ static bool HumbleCurve(Dictionary<string,object> curve,string first,string last,double x,double z,double yStart,double yEnd) {
+  return curve!=null && Object.Equals(Value(curve,"changePosition",null),true) &&
+   Object.Equals(Value(curve,"hideBefore",null),"TerraformStage:"+first) && Value(curve,"hideAfter",null)==null &&
+   Object.Equals(Value(curve,"startTerraformStage",null),"TerraformStage:"+first) &&
+   Object.Equals(Value(curve,"endTerraformStage",null),"TerraformStage:"+last) &&
+   WaterVector(curve,"startPosition",0.002,x,yStart,z) && WaterVector(curve,"endPosition",0.002,x,yEnd,z);
+ }
+ static bool WaterVector(Dictionary<string,object> data,string key,double tolerance,params double[] expected) {
+  var values=Value(data,key,null) as System.Collections.IList;
+  if(values==null || values.Count!=expected.Length) return false;
+  for(int i=0;i<values.Count;i++){
+   object n=values[i];
+   if(!(n is int || n is long || n is double || n is decimal || n is float) ||
+      !(Math.Abs(Convert.ToDouble(n)-expected[i])<=tolerance)) return false;
+  }
+  return true;
  }
  void Finished(int run,Process process) {
   if(run!=generation || server!=process)return;

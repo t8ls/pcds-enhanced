@@ -10,7 +10,7 @@ case "${1:-}" in
   *) echo '2.210-Update: run startet die vorhandene Welt. Keine Ersteinrichtung nötig.'; exit 2 ;;
 esac
 [[ $EUID != 0 && -s "$state/world.json" && ! -L "$state/world.json" ]] || exit 1
-[[ $(cat "$d/tables/buildid") == 4ebc5a11f68e91db && $(cat "$d/tables/tables-format") == 6 ]] || exit 1
+[[ $(cat "$d/tables/buildid") == 4ebc5a11f68e91db && $(cat "$d/tables/tables-format") == 7 ]] || exit 1
 [[ ! -L "$state/.run.lock" ]] || exit 1
 exec 9>>"$state/.run.lock"
 flock -n 9 || { echo 'PCDS: Diese Welt läuft bereits.' >&2; exit 75; }

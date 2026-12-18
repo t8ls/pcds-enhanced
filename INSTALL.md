@@ -14,12 +14,12 @@ This guide is for Linux. For native Windows x64, see the [Windows start guide](p
 
 **Game files on the host:** Use The Planet Crafter **2.210, Steam Build 27444506**, not the development branch. Choose the directory containing `Planet Crafter_Data`; use Tab to complete paths. SteamCMD needs a game-owning account for downloads, and prompts interactively for the password and Steam Guard. Do not put credentials in the script. SteamCMD may manage its login session locally. Downloading the game and later hosting a Steam session anonymously are separate. The package does not include game files.
 
-**Water surfaces:** Setup reads and checks the five missing surfaces on Prime, Skeo, Toxicity and Humble from your own game files before creating the test world. There is no separate algae patch for a fresh Preview 6 installation. If the check fails, setup does not create or replace a world.
+**Water surfaces:** Setup reads and checks the six verified supplemental surfaces on Prime, Skeo, Toxicity and Humble (IceMountain and CrystalFields) from your own game files before creating the test world. There is no separate algae patch for a fresh Preview 7 installation. If the check fails, setup does not create or replace a world.
 
 **Saves:** The assistant validates and copies the selected JSON; the original is untouched. Separate server rules are not imported. To change DLC selection later, stop the world and run `bash pcds-setup.sh dlc`. Use a new world for a first test. Being able to import a save does not establish that it can be moved back to unmodified hosting.
 
 
-**Existing Linux 2.210 installation:** The 2.208 updater below does not apply. Back up the stopped world. To try the full Preview 6 package, import a regular save copy under a separate unprivileged Linux account; the wizard keeps state under that account's home. Keep the existing service and its files intact. Do not copy only the executable or create a water-validation marker manually.
+**Existing Linux 2.210 installation:** The 2.208 updater below does not apply. Back up the stopped world. To try the full Preview 7 package, import a regular save copy under a separate unprivileged Linux account; the wizard keeps state under that account's home. Keep the existing service and its files intact. Do not copy only the executable or create a water-validation marker manually.
 
 ## Upgrade an existing 2.208 service
 

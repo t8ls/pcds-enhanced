@@ -653,7 +653,7 @@ impl Ctx {
             return Ok(Vec::new());
         }
         let file = self.scene_file(scene)?;
-        pairs.iter().map(|&(index, collider_id, parent, moving)| {
+        pairs.iter().map(|&(index, collider_id, parent, grandparent, moving)| {
             let original = water.get(index).ok_or("missing original WaterVolume")?;
             if !original["box"].is_null() || original["active"] != true {
                 return Err(format!("WaterVolume {index}: unexpected source"));
@@ -665,7 +665,7 @@ impl Ctx {
             let node = owners.next().ok_or("missing water surface collider")?;
             if owners.next().is_some() || self.name(node) != "ActionDrink&SurfaceWater&LayerWater"
                 || self.graph.parent(node).is_none_or(|id| self.name(id) != parent)
-                || (scene == "Planet-Humble" && self.graph.parent(node).and_then(|id| self.graph.parent(id)).is_none_or(|id| self.name(id) != "Water_IceMountain"))
+                || grandparent.is_some_and(|name| self.graph.parent(node).and_then(|id| self.graph.parent(id)).is_none_or(|id| self.name(id) != name))
                 || !self.graph.active_in_hierarchy(node)
             {
                 return Err(format!("water collider {collider_id}: unexpected object"));
@@ -749,12 +749,12 @@ impl Ctx {
 
 /// WaterVolume ordinal in the existing scene walk, and its paired local scene collider.
 /// These references apply only to the verified build; no scene geometry is embedded.
-fn surface_pairs(scene: &str, build: &str) -> &'static [(usize, i64, &'static str, bool)] {
+fn surface_pairs(scene: &str, build: &str) -> &'static [(usize, i64, &'static str, Option<&'static str>, bool)] {
     match scene {
-        "Planet-Humble" if build == "4ebc5a11f68e91db" => &[(0, 35819, "Water", true)],
-        "Planet-Prime" => &[(41, 13521, "WaterSmall", true)],
-        "Planet-Skeo" => &[(41, 34166, "GoodWorldWater", true)],
-        "Planet-Toxicity" => &[(8, 51447, "LittleLakes", false), (16, 51451, "WaterAmberdeadForest", false)],
+        "Planet-Humble" if build == "4ebc5a11f68e91db" => &[(0, 35819, "Water", Some("Water_IceMountain"), true), (5, 35747, "Water_CrystalFields (1)", Some("Surface"), true)],
+        "Planet-Prime" => &[(41, 13521, "WaterSmall", None, true)],
+        "Planet-Skeo" => &[(41, 34166, "GoodWorldWater", None, true)],
+        "Planet-Toxicity" => &[(8, 51447, "LittleLakes", None, false), (16, 51451, "WaterAmberdeadForest", None, false)],
         _ => &[],
     }
 }
