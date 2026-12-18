@@ -27,6 +27,7 @@ static class Program {
 }
 sealed class Launcher : Form {
  const string Fingerprint = "4ebc5a11f68e91db";
+ const string TablesFormat = "6";
  const string SteamApiSha = "eb17909a76668cf9ae0b92a618a34a50f6c73d3a6787cb4dd8ce36a8b10bfb75";
  readonly string package = AppDomain.CurrentDomain.BaseDirectory;
  readonly TextBox game = new TextBox(), state = new TextBox(), log = new TextBox(), code = new TextBox();
@@ -568,12 +569,13 @@ static JavaScriptSerializer Json() { return new JavaScriptSerializer { MaxJsonLe
    string relative=Value(p,"world","world.json") as string;
    if(relative==null)throw new InvalidDataException("Ungültige Weltwahl. Bitte Welt neu auswählen.");
    string world=ManagedWorld(folder,relative); CheckSnapshot(world);
-      string tables=Path.Combine(folder,"tables-"+Fingerprint);
+   string tables=TablesDirectory(folder);
    bool useSteam=Boolean(p,"steam",true);
    string dll=await ChooseSteamApi(folder,gamePath);
    string exe=await Task.Run(()=>Stage(folder,dll));
    if(!File.Exists(Path.Combine(tables,"buildid"))) {
     if(Directory.Exists(tables)) throw new InvalidOperationException("Die Spieltabellen sind unvollständig. Bitte einen anderen Datenordner wählen.");
+    Append("Lese Spieltabellen im neuen Format "+TablesFormat+" aus der lokalen Steam-Installation ein.");
     string staging=Path.Combine(folder,"tables-prep-"+Guid.NewGuid().ToString("N"));
     await CheckedCommand(Command(exe,"read-game "+Quote(gamePath)+" "+Quote(staging),folder,false,0,null));
     CheckTables(staging); Directory.Move(staging,tables);
@@ -602,9 +604,26 @@ static JavaScriptSerializer Json() { return new JavaScriptSerializer { MaxJsonLe
    Error(e);
   }finally{if(server==null){if(worldSession!=null){worldSession.Dispose();worldSession=null;}activeWorld=null;UpdateWorldLabel();}busy=false;Toggle();}
  }
- static void CheckTables(string folder) {
-  if(!File.Exists(Path.Combine(folder,"netdata.json")) || !File.Exists(Path.Combine(folder,"buildid")) || File.ReadAllText(Path.Combine(folder,"buildid")).Trim()!=Fingerprint)
+ internal static string TablesDirectory(string folder) {
+  return Path.Combine(folder,"tables-"+Fingerprint+"-f"+TablesFormat);
+ }
+ internal static void CheckTables(string folder) {
+  PlainPath(folder);
+  if(!File.Exists(Path.Combine(folder,"netdata.json")) || (ExistingText(Path.Combine(folder,"buildid"))??"").Trim()!=Fingerprint)
    throw new InvalidOperationException("Die eingelesenen Spieldaten sind nicht der erwartete 2.210-Build.");
+  if((ExistingText(Path.Combine(folder,"tables-format"))??"").Trim()!=TablesFormat)
+   throw new InvalidOperationException("Die Spieltabellen haben nicht Format "+TablesFormat+". Der alte Spielstand wird nicht geändert.");
+  var scene=ReadObject(ExistingText(Path.Combine(folder,"scenes","Humble.json")));
+  var rows=Value(scene,"waterVolumes",null) as System.Collections.IEnumerable;
+  if(rows==null || !rows.Cast<object>().OfType<Dictionary<string,object>>().Any(HumbleWaterSurface))
+   throw new InvalidOperationException("Die korrigierte Humble-Wasserfläche fehlt in den Spieltabellen.");
+ }
+ static bool HumbleWaterSurface(Dictionary<string,object> row) {
+  var positioning=Value(row,"positioning",null) as Dictionary<string,object>;
+  return Object.Equals(Value(row,"ignoreForEnergyDetection",null),true)
+   && Value(row,"box",null) is Dictionary<string,object> && positioning!=null
+   && Object.Equals(Value(positioning,"startTerraformStage",null),"TerraformStage:TerraformStage7-Herbs")
+   && Object.Equals(Value(positioning,"endTerraformStage",null),"TerraformStage:TerraformStage8-Trees");
  }
  void Finished(int run,Process process) {
   if(run!=generation || server!=process)return;
