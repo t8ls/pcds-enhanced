@@ -70,7 +70,8 @@ import json,sys
 from pathlib import Path
 p=Path(sys.argv[1])
 assert json.loads((p/'netdata.json').read_text())['gameVersion']=='2.210'
-for planet, n in [('Prime',1),('Skeo',1),('Toxicity',2)]:
+assert (p/'tables-format').read_text().strip()=='6'
+for planet, n in [('Prime',1),('Skeo',1),('Toxicity',2),('Humble',1)]:
     rows=json.loads((p/'scenes'/f'{planet}.json').read_text())['waterVolumes']
     assert sum(r.get('ignoreForEnergyDetection') is True for r in rows)==n, planet
 PY

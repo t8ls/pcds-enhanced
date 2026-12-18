@@ -371,6 +371,45 @@ pub mod tests {
         assert_eq!(g.planet_id(), "Selenea", "the save keeps where the world is");
     }
 
+
+    #[test]
+    #[ignore = "release gate: requires a fresh 2.210 format-6 export from an owned game"]
+    fn fresh_2210_world_finds_humble_water_and_grows_both_algae_tiers() {
+        let (net, data, spec, scenes) = crate::game::test_tables().expect("fresh 2.210 game tables required");
+        assert_eq!(net.game_version, "2.210");
+        let save = crate::newworld::new_save(&net, &data, "Humble release QA",
+            &crate::newworld::Options { planet: Some("Prime".into()), start: "Standard".into(), seed: Some(221006), set: Vec::new() },
+            &mut crate::game::Rng::seeded()).unwrap();
+        let mut game = crate::game::Game::new(net, data, spec, save, scenes);
+        game.rules.world.dlc_planets = vec!["Humble".into()];
+        switch_to_planet(&mut game, stable_hash("Humble"), 0, 1);
+        assert_eq!(game.planet_id(), "Humble");
+        let pos = [478.2061, 227.2642, 1159.504];
+        let planet = game.planet_hash();
+        for (total, expected) in [(0.69e9, None), (0.7e9, Some(197.8642)), (1.35e9, Some(210.0642)), (2.1e9, Some(222.2642))] {
+            for u in &mut game.units.planet_mut(planet).unwrap().units {
+                if u.kind == crate::units::Kind::Terraformation { u.total = total; }
+            }
+            let hit = crate::water::surface_below(&mut game, pos, 50.0);
+            match (hit, expected) {
+                (Some(y), Some(expected)) => assert!((y - expected).abs() < 0.02, "Ti {total}: {y} vs {expected}"),
+                (None,None) => {},
+                _ => panic!("Ti {total}: hit={hit:?} vs {expected:?}"),
+            }
+        }
+        let build = crate::machines::tests::build;
+        let t1 = build(&mut game, "AlgaeGenerator1", [485.0, 222.2642, 1165.0]);
+        let t2 = build(&mut game, "AlgaeGenerator2", [478.2061, 222.2642, 1159.504]);
+        let dry = build(&mut game, "AlgaeGenerator2", [478.0, 222.2642, 100.0]);
+        crate::machines::tick(&mut game);
+        let count = |id| {
+            let ids = &game.inventories[&game.wos[&id].secondary_inventories[0]].items;
+            for k in ids { assert!((game.wos[k].position[1]-222.1642).abs()<0.03); }
+            ids.len()
+        };
+        assert_eq!((count(t1), count(t2), count(dry)), (5, 15, 0));
+    }
+
     /// The server cannot check DLC ownership, so the operator states it (world.dlcPlanets): travel to
     /// a DLC planet is refused unless the rule lists it, whatever the save lists, and then it needs
     /// the planet's ground in the tables. A world on a DLC planet the rule does not list does not run.

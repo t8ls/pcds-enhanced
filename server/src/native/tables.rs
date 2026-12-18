@@ -17,7 +17,7 @@ use super::unity::{self, Data, Id};
 /// tables of its own format (main.rs), and `pcds update` reads them again with the active
 /// bank's program when the format differs. 4: scenes/<planet>.json for the DLC planets too, and
 /// the "toxicAreas" section (Toxicity's).
-pub const TABLES_FORMAT: u32 = 5;
+pub const TABLES_FORMAT: u32 = 6;
 
 /// GameData.MaxDepth.
 const MAX_DEPTH: usize = 6;

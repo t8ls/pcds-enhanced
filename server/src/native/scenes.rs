@@ -644,11 +644,11 @@ impl Ctx {
         Ok(self.graph.world(target)?.0)
     }
 
-    /// On Steam build 27285103 these four visual water surfaces are separate from the
+    /// In verified Steam builds these visual water surfaces are separate from the
     /// WaterVolume's children. Read their real BoxColliders from the local scene instead
     /// of treating nearby seawater, arbitrary meshes, or the energy volume as a surface.
-    fn water_surface_supplements(&mut self, scene: &str, water: &[Value]) -> Result<Vec<Value>, String> {
-        let pairs = surface_pairs_2208(scene);
+    fn water_surface_supplements(&mut self, scene: &str, build: &str, water: &[Value]) -> Result<Vec<Value>, String> {
+        let pairs = surface_pairs(scene, build);
         if pairs.is_empty() {
             return Ok(Vec::new());
         }
@@ -665,6 +665,7 @@ impl Ctx {
             let node = owners.next().ok_or("missing water surface collider")?;
             if owners.next().is_some() || self.name(node) != "ActionDrink&SurfaceWater&LayerWater"
                 || self.graph.parent(node).is_none_or(|id| self.name(id) != parent)
+                || (scene == "Planet-Humble" && self.graph.parent(node).and_then(|id| self.graph.parent(id)).is_none_or(|id| self.name(id) != "Water_IceMountain"))
                 || !self.graph.active_in_hierarchy(node)
             {
                 return Err(format!("water collider {collider_id}: unexpected object"));
@@ -715,7 +716,7 @@ impl Ctx {
             }
         }
         if matches!(build, "b716e2b8b4916a63" | "4ebc5a11f68e91db") {
-            let supplements = self.water_surface_supplements(scene, &water)?;
+            let supplements = self.water_surface_supplements(scene, build, &water)?;
             if !supplements.is_empty() {
                 eprintln!("read-game: {scene}: {} supplemental water surface(s) read from local colliders", supplements.len());
                 water.extend(supplements);
@@ -748,8 +749,9 @@ impl Ctx {
 
 /// WaterVolume ordinal in the existing scene walk, and its paired local scene collider.
 /// These references apply only to the verified build; no scene geometry is embedded.
-fn surface_pairs_2208(scene: &str) -> &'static [(usize, i64, &'static str, bool)] {
+fn surface_pairs(scene: &str, build: &str) -> &'static [(usize, i64, &'static str, bool)] {
     match scene {
+        "Planet-Humble" if build == "4ebc5a11f68e91db" => &[(0, 35819, "Water", true)],
         "Planet-Prime" => &[(41, 13521, "WaterSmall", true)],
         "Planet-Skeo" => &[(41, 34166, "GoodWorldWater", true)],
         "Planet-Toxicity" => &[(8, 51447, "LittleLakes", false), (16, 51451, "WaterAmberdeadForest", false)],
@@ -774,6 +776,8 @@ fn rising_surface_positioning(original: &Value) -> Result<Value, String> {
 #[cfg(test)]
 mod water_surface_tests {
     use super::*;
+
+
     #[test]
     fn only_a_unique_rising_water_activator_is_used() {
         let fields = json!({"changePosition":true,"startPosition":[0,1,0],"endPosition":[0,2,0]});
@@ -782,7 +786,8 @@ mod water_surface_tests {
         assert_eq!(rising_surface_positioning(&json!({"activators":[flat.clone(), moving.clone()]})).unwrap(), fields);
         assert!(rising_surface_positioning(&json!({"activators":[flat]})).is_err());
         assert!(rising_surface_positioning(&json!({"activators":[moving.clone(), moving]})).is_err());
-        assert!(surface_pairs_2208("Planet-Aqualis").is_empty());
+        assert!(surface_pairs("Planet-Aqualis", "4ebc5a11f68e91db").is_empty());
+        assert!(surface_pairs("Planet-Humble", "b716e2b8b4916a63").is_empty());
     }
 }
 

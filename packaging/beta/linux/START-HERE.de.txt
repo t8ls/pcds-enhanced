@@ -7,7 +7,7 @@ PCDS Enhanced · Linux-Preview für The Planet Crafter 2.210
    bash pcds-setup.sh run (öffnet dieselbe Welt).
 
 Vorhandene 2.210-Spieldateien (Steam-Build 27444506) auswählen oder optional
-mit SteamCMD und eigenem Konto laden. Die vier fehlenden Wasserflächen liest der Assistent direkt aus
+mit SteamCMD und eigenem Konto laden. Die fünf fehlenden Wasserflächen liest der Assistent direkt aus
 dieser Installation. Spiel- und Steam-Dateien sind nicht enthalten. SteamCMD fragt Passwort und Steam Guard selbst.
 Optionaler Systemdienst: den im Menü angezeigten Admin-Befehl verwenden.
 Der Serverprozess läuft nicht als root; der Installer aktiviert Bootstart

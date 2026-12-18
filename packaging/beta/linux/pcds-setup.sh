@@ -38,7 +38,7 @@ steam_runtime() {
 run_world() {
     [[ -d "$state" && ! -L "$state" && -f "$state/.ready" && -s "$state/world.json" && -f "$state/data/2.210/netdata.json" ]] ||
       die 'Keine eingerichtete Testwelt. Zuerst bash pcds-setup.sh aufrufen.'
-    [[ -f "$state/.water-surfaces-v1" ]] ||
+    [[ -f "$state/.water-surfaces-v2" ]] ||
       die 'Diese Testwelt hat noch keine geprüften Wassertabellen. Spielstand sichern und mit dem passenden Vorschaupaket in einer getrennten Installation importieren.'
     steam_runtime
     command -v flock >/dev/null || die 'flock fehlt (Paket util-linux).'
@@ -283,12 +283,12 @@ grep -Eq ': game tables for 2\.210[[:space:]]*$' "$staging/read-game.log" ||
     die 'Der Server hat keine Spieldaten für 2.210 bestätigt. Keine Testwelt angelegt.'
 [[ "$(cat -- "$staging/data/2.210/buildid")" == 4ebc5a11f68e91db ]] ||
     die 'Die Spielinstallation stimmt nicht mit dem geprüften 2.210-Build überein.'
-for spec in Planet-Prime:1 Planet-Skeo:1 Planet-Toxicity:2; do
+for spec in Planet-Prime:1 Planet-Skeo:1 Planet-Toxicity:2 Planet-Humble:1; do
     planet=${spec%:*}; count=${spec##*:}
     grep -Fxq "read-game: $planet: $count supplemental water surface(s) read from local colliders" "$staging/read-game.log" ||
         die "Wasserflächen für $planet konnten nicht bestätigt werden. Keine Testwelt angelegt."
 done
-touch -- "$staging/.water-surfaces-v1"
+touch -- "$staging/.water-surfaces-v2"
 if [[ -n "$save" ]]; then
     printf '\nBei einer Welt auf einem DLC-Planeten muss dieser ausgewählt sein.\n'
     dlcs=()

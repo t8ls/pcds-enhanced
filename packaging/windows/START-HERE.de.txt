@@ -14,7 +14,9 @@ The Planet Crafter 2.210 • Steam-App 1284190 • Steam-Build 27444506
 3. In „Übersicht“ auf „Starten“ klicken. Wenn die passende Steamworks-DLL
    lokal fehlt, ist ein einmaliger geprüfter Download nach Zustimmung
    möglich (ca. 5 MB, kein Login). „Nein“ öffnet die lokale Dateiauswahl.
-   Erstes Einlesen der Spieldaten kann einige Minuten dauern.
+   Erstes Einlesen der Spieldaten kann einige Minuten dauern. Vorschau 6
+   erstellt einen neuen Tabellen-Cache (Format 6), auch beim Wechsel
+   vom alten Paket. Der alte Cache bleibt erhalten.
 4. Zum Spielen den Joincode aus der Übersicht verwenden. Vor dem Schließen
    „Speichern und stoppen“ klicken und auf „Server beendet“ warten.
 

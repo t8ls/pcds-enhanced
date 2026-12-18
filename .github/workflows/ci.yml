@@ -36,6 +36,24 @@ jobs:
       - run: python3 tests/parity/completeness/map.py check
         working-directory: server
 
+      - name: Record Linux artifact provenance
+        if: github.event_name == 'pull_request'
+        run: |
+          cd server/target/release
+          sha256sum pcds > pcds.sha256
+          git rev-parse HEAD > source-commit.txt
+      - name: Keep the tested native Linux binary
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-x86_64-pcds-preview
+          path: |
+            server/target/release/pcds
+            server/target/release/pcds.sha256
+            server/target/release/source-commit.txt
+          if-no-files-found: error
+          retention-days: 7
+
   # The plugin API crate (no dependencies, builds offline) and the example plugins: the modules are
   # built for WebAssembly, and the Rust one is tested on the PC with a mock host. The committed
   # plugin.wasm files are built by the maintainer's toolchain (scripts/build-plugin-examples
