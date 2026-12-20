@@ -156,21 +156,21 @@ mod tests {
 
     const ELEVATOR: i32 = 101_700_000;
 
-    fn client_start(g: &mut Game, client: u64, id: i32, speed: f32, initial: f32, direction: i32) {
+    fn client_start(g: &mut Game, client: u64, rpc_name: &str, id: i32, speed: f32, initial: f32, direction: i32) {
         let args = if current_start_schema(g) {
             vec![json!(id), json!(speed), json!(initial), json!(direction)]
         } else {
             vec![json!(id), json!(speed), json!(direction)]
         };
-        send_scene(g, client, START, &args);
+        send_scene(g, client, rpc_name, &args);
     }
 
-    fn client_register(g: &mut Game, client: u64, id: i32, speed: f32) {
+    fn client_register(g: &mut Game, client: u64, rpc_name: &str, id: i32, speed: f32) {
         let mut args = vec![json!(id), json!(speed)];
         if current_start_schema(g) {
             args.push(json!(0.0));
         }
-        send_scene(g, client, "SceneInterpolationHandler.RegisterInterpolatorServerRpc", &args);
+        send_scene(g, client, rpc_name, &args);
     }
 
     fn step(g: &mut Game, seconds: f32) {
@@ -211,18 +211,18 @@ mod tests {
     fn scene_interpolators_move_for_everyone_and_late_joiners_catch_up() {
         let Some((mut g, _)) = world() else { return };
         g.time = crate::clock::GameTime::at(10.0);
-        client_start(&mut g, 1, ELEVATOR, 0.25, 0.0, 0);
+        client_start(&mut g, 1, "SceneInterpolationHandler.StartInterpolationServerRpc", ELEVATOR, 0.25, 0.0, 0);
         let start = sent(&g, "SceneInterpolationHandler.StartInterpolationClientRpc");
         assert_eq!(start.into_iter().map(|s| (s.to, s.args)).collect::<Vec<_>>(), vec![(Target::All, vec![json!(ELEVATOR), json!(0.0), json!(0.25), json!(1), json!(10.0)])], "at 0: up");
         // Faster asked while running: the speed goes up, nothing else.
-        client_start(&mut g, 1, ELEVATOR, 0.5, 0.0, 1);
-        client_start(&mut g, 1, ELEVATOR, 0.1, 0.0, 1);
+        client_start(&mut g, 1, "SceneInterpolationHandler.StartInterpolationServerRpc", ELEVATOR, 0.5, 0.0, 1);
+        client_start(&mut g, 1, "SceneInterpolationHandler.StartInterpolationServerRpc", ELEVATOR, 0.1, 0.0, 1);
         assert_eq!(g.ext.animals.interpolation.active[&ELEVATOR].speed, 0.5);
         step(&mut g, 1.0);
         assert_eq!(g.wos[&ELEVATOR].growth, 50.0);
         join(&mut g, 2, "Bob");
         g.net.out.clear();
-        client_register(&mut g, 2, ELEVATOR, 0.5);
+        client_register(&mut g, 2, "SceneInterpolationHandler.RegisterInterpolatorServerRpc", ELEVATOR, 0.5);
         assert_eq!(sent(&g, "SceneInterpolationHandler.StartInterpolationClientRpc").into_iter().map(|s| (s.to, s.args)).collect::<Vec<_>>(), vec![(Target::Only(2), vec![json!(ELEVATOR), json!(0.0), json!(0.5), json!(1), json!(10.0)])]);
         step(&mut g, 1.5);
         assert_eq!((g.wos[&ELEVATOR].growth, g.wos[&ELEVATOR].setting), (100.0, 0), "arrived: no direction");
@@ -232,16 +232,16 @@ mod tests {
         let mut g = reload(&mut g);
         join(&mut g, 3, "Carl");
         g.net.out.clear();
-        client_register(&mut g, 3, ELEVATOR, 0.5);
+        client_register(&mut g, 3, "SceneInterpolationHandler.RegisterInterpolatorServerRpc", ELEVATOR, 0.5);
         if g.net.spec.hash(INITIAL_POSITION).is_some() {
             assert_eq!(one(&g, INITIAL_POSITION), vec![json!(ELEVATOR), json!(1.0), json!(1)]);
         } else {
             assert_eq!(one(&g, LEGACY_END), vec![json!(ELEVATOR)]);
         }
         // Up again from the top: no move; down (direction 0 above 0) it goes.
-        client_start(&mut g, 3, ELEVATOR, 0.5, 0.0, 1);
+        client_start(&mut g, 3, "SceneInterpolationHandler.StartInterpolationServerRpc", ELEVATOR, 0.5, 0.0, 1);
         assert!(g.ext.animals.interpolation.active.is_empty());
-        client_start(&mut g, 3, ELEVATOR, 0.5, 0.0, 0);
+        client_start(&mut g, 3, "SceneInterpolationHandler.StartInterpolationServerRpc", ELEVATOR, 0.5, 0.0, 0);
         assert_eq!(g.ext.animals.interpolation.active[&ELEVATOR].direction, -1);
     }
 
@@ -283,7 +283,7 @@ mod tests {
         let Some((mut g, _)) = world() else { return };
         g.create_world_object(g.data.singletons["SceneInterpolationHandler"]["_interpolationGroup"].as_str().and_then(|r| g.data.group_of_ref(r)).unwrap(), ELEVATOR, true);
         g.wos.get_mut(&ELEVATOR).unwrap().growth = 100.0;
-        client_start(&mut g, 1, ELEVATOR, 0.25, 0.0, -1);
+        client_start(&mut g, 1, "SceneInterpolationHandler.StartInterpolationServerRpc", ELEVATOR, 0.25, 0.0, -1);
         step(&mut g, 2.0);
         let mut g = reload(&mut g);
         join(&mut g, 1, "Ann");
@@ -301,12 +301,12 @@ mod tests {
         g.ext.animals.interpolation.active.clear();
         g.wos.get_mut(&ELEVATOR).unwrap().setting = 1;
         g.net.out.clear();
-        client_register(&mut g, 1, ELEVATOR, 0.25);
+        client_register(&mut g, 1, "SceneInterpolationHandler.RegisterInterpolatorServerRpc", ELEVATOR, 0.25);
         assert_resume_from_halfway(&g);
         g.net.out.clear();
         // Nothing to check, or no world object id: nothing.
         send_scene(&mut g, 1, "SceneInterpolationHandler.CheckInterpolatorActiveServerRpc", &[json!(ELEVATOR + 1), json!(0.25)]);
-        client_start(&mut g, 1, 0, 0.25, 0.0, 1);
+        client_start(&mut g, 1, "SceneInterpolationHandler.StartInterpolationServerRpc", 0, 0.25, 0.0, 1);
         assert!(g.net.out.is_empty());
     }
 
@@ -326,7 +326,7 @@ mod tests {
         }
         let id = ELEVATOR;
         // A scene part has not yet been moved: the prefab's initial position is used.
-        client_start(&mut g, 1, id, 0.25, 0.5, 1);
+        client_start(&mut g, 1, "SceneInterpolationHandler.StartInterpolationServerRpc", id, 0.25, 0.5, 1);
         assert_eq!(one(&g, "SceneInterpolationHandler.StartInterpolationClientRpc")[1..4], [json!(0.5), json!(0.25), json!(1)]);
         step(&mut g, 2.0);
         assert_eq!(g.wos[&id].growth, 100.0);
@@ -334,10 +334,10 @@ mod tests {
         // At the top, asking up must never be treated as direction=0 (toggle/down).
         // The prefab position is no longer relevant once the save holds a position.
         g.net.out.clear();
-        client_start(&mut g, 1, id, 0.25, 0.5, 1);
+        client_start(&mut g, 1, "SceneInterpolationHandler.StartInterpolationServerRpc", id, 0.25, 0.5, 1);
         assert!(!g.ext.animals.interpolation.active.contains_key(&id));
         assert!(sent(&g, "SceneInterpolationHandler.StartInterpolationClientRpc").is_empty());
-        client_start(&mut g, 1, id, 0.25, 0.5, -1);
+        client_start(&mut g, 1, "SceneInterpolationHandler.StartInterpolationServerRpc", id, 0.25, 0.5, -1);
         assert_eq!(one(&g, "SceneInterpolationHandler.StartInterpolationClientRpc")[1..4], [json!(1.0), json!(0.25), json!(-1)]);
         step(&mut g, 4.0);
         assert_eq!((g.wos[&id].growth, g.wos[&id].setting), (1.0, 0), "persist the bottom sentinel");
@@ -345,10 +345,10 @@ mod tests {
         let mut g = reload(&mut g);
         join(&mut g, 2, "Bob");
         g.net.out.clear();
-        client_register(&mut g, 2, id, 0.25);
+        client_register(&mut g, 2, "SceneInterpolationHandler.RegisterInterpolatorServerRpc", id, 0.25);
         assert_eq!(one(&g, INITIAL_POSITION), vec![json!(id), json!(0.0), json!(1)]);
         g.net.out.clear();
-        client_start(&mut g, 2, id, 0.25, 0.5, 1);
+        client_start(&mut g, 2, "SceneInterpolationHandler.StartInterpolationServerRpc", id, 0.25, 0.5, 1);
         assert_eq!(one(&g, "SceneInterpolationHandler.StartInterpolationClientRpc")[1..4], [json!(0.0), json!(0.25), json!(1)]);
     }
 }
