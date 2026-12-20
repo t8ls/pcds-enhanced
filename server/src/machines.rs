@@ -810,8 +810,17 @@ pub fn setting_changed(game: &mut Game, wo: i32) {
 /// The session arrived on another planet: its machines' game objects become active (OnEnable).
 pub fn planet_loaded(game: &mut Game) {
     let enabled: Vec<i32> = game.ext.machines.list.iter().filter(|(wo, m)| m.harvestable.is_some() && is_active(game, **wo)).map(|(wo, _)| *wo).collect();
+    let mut food_growth = Vec::new();
     for wo in enabled {
         growers::harvestable_enabled(game, wo);
+        growers::arrived_food_growth(game, wo, &mut food_growth);
+    }
+    if !food_growth.is_empty() {
+        // Queue the destination's activation deltas before talking to the crop models.
+        game.net.flush();
+        for (net, value) in food_growth {
+            game.net.rpc(Target::All, net, "GrowthProxy.SetCurrentGrowthClientRpc", &[json!(value)]);
+        }
     }
 }
 

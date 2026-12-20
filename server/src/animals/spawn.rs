@@ -919,6 +919,39 @@ mod tests {
         assert!(create.windows(look.len()).any(|bytes| bytes == look.as_slice()));
     }
 
+
+    #[test]
+    fn visual_regression_shelter_slots_one_through_five_publish_immediately() {
+        use crate::testkit::{join, send_scene, world};
+        let Some((mut game, _)) = world() else { return };
+        join(&mut game, 2, "Bob");
+        let shelter = place(&mut game, "AnimalShelter1", [560.0, 3.0, 500.0]);
+        let inventory = game.wos[&shelter].linked_inventory;
+        let bag = game.create_inventory(30, 0, 0, &[], &[]);
+        let mut sequences = Vec::new();
+        for (slot, species) in [3, 1, 10, 1, 2].into_iter().enumerate() {
+            let dna = game.create_world_object(game.data.group("DNASequence").unwrap(), 0, true);
+            let traits = game.create_inventory(TRAIT_TYPES, 0, dna, &[], &[]);
+            for (kind, v) in [(SPECIES, species), (VARIANT, 2), (SIZE, 4)] {
+                let item = game.create_world_object(game.data.group(crate::genetics::TRAIT_GROUP).unwrap(), 0, true);
+                crate::genetics::set_trait_serialized(game.wos.get_mut(&item).unwrap(), &json!([kind,[0,0,0,0],v]));
+                game.inventory_add(traits, item, true);
+            }
+            game.inventory_add(bag, dna, true);
+            sequences.push(dna);
+            game.net.out.clear();
+            send_scene(&mut game, 1, "InventoriesHandler.TransferItemServerRpc", &[json!(bag),json!(inventory),json!(dna)]);
+            assert_eq!(game.inventories[&inventory].items, sequences, "slot {}", slot+1);
+            let net = game.ext.animals.spawn.spawners[&shelter].spawned[&dna].expect("animal spawned synchronously");
+            let Some(crate::net::VarValue::Plain(look)) = game.net.get(net, "AnimalCustomizationController", "_currentData") else { panic!("no appearance"); };
+            assert_eq!(&look[54..56], &5i16.to_le_bytes(), "slot {}", slot+1);
+            let create = game.net.out.iter().filter(|(_, ty, _)| *ty == crate::protocol::CREATE_OBJECT).collect::<Vec<_>>();
+            assert_eq!(create.len(), 1, "slot {}", slot+1);
+            assert!(create[0].0.reaches(1) && create[0].0.reaches(2));
+            assert!(create[0].2.windows(look.len()).any(|bytes| bytes==look.as_slice()));
+        }
+    }
+
     /// A wild spawner the clients register (the first one hears its data), its animals asked
     /// for, spawned near a player, and gone with their DNA once the last client unregisters.
     #[test]

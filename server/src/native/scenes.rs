@@ -647,13 +647,16 @@ impl Ctx {
     /// In verified Steam builds these visual water surfaces are separate from the
     /// WaterVolume's children. Read their real BoxColliders from the local scene instead
     /// of treating nearby seawater, arbitrary meshes, or the energy volume as a surface.
-    fn water_surface_supplements(&mut self, scene: &str, build: &str, water: &[Value]) -> Result<Vec<Value>, String> {
+    fn water_surface_supplements(&mut self, scene: &str, build: &str, files: &[usize], water: &[Value]) -> Result<Vec<Value>, String> {
         let pairs = surface_pairs(scene, build);
         if pairs.is_empty() {
             return Ok(Vec::new());
         }
-        let file = self.scene_file(scene)?;
-        pairs.iter().map(|&(index, collider_id, parent, grandparent, moving)| {
+        pairs.iter().map(|&(index, collider_id, sector, parent, grandparent, moving)| {
+            let file = self.scene_file(sector.unwrap_or(scene))?;
+            if !files.contains(&file) {
+                return Err("water surface is not in this planet's scenes".into());
+            }
             let original = water.get(index).ok_or("missing original WaterVolume")?;
             if !original["box"].is_null() || original["active"] != true {
                 return Err(format!("WaterVolume {index}: unexpected source"));
@@ -716,7 +719,7 @@ impl Ctx {
             }
         }
         if matches!(build, "b716e2b8b4916a63" | "4ebc5a11f68e91db") {
-            let supplements = self.water_surface_supplements(scene, build, &water)?;
+            let supplements = self.water_surface_supplements(scene, build, &files, &water)?;
             if !supplements.is_empty() {
                 eprintln!("read-game: {scene}: {} supplemental water surface(s) read from local colliders", supplements.len());
                 water.extend(supplements);
@@ -749,12 +752,21 @@ impl Ctx {
 
 /// WaterVolume ordinal in the existing scene walk, and its paired local scene collider.
 /// These references apply only to the verified build; no scene geometry is embedded.
-fn surface_pairs(scene: &str, build: &str) -> &'static [(usize, i64, &'static str, Option<&'static str>, bool)] {
+type SurfacePair = (usize, i64, Option<&'static str>, &'static str, Option<&'static str>, bool);
+
+fn surface_pairs(scene: &str, build: &str) -> &'static [SurfacePair] {
     match scene {
-        "Planet-Humble" if build == "4ebc5a11f68e91db" => &[(0, 35819, "Water", Some("Water_IceMountain"), true), (5, 35747, "Water_CrystalFields (1)", Some("Surface"), true)],
-        "Planet-Prime" => &[(41, 13521, "WaterSmall", None, true)],
-        "Planet-Skeo" => &[(41, 34166, "GoodWorldWater", None, true)],
-        "Planet-Toxicity" => &[(8, 51447, "LittleLakes", None, false), (16, 51451, "WaterAmberdeadForest", None, false)],
+        "Planet-Humble" if build == "4ebc5a11f68e91db" => &[(0, 35819, None, "Water", Some("Water_IceMountain"), true), (5, 35747, None, "Water_CrystalFields (1)", Some("Surface"), true)],
+        "Planet-Selenea" if build == "4ebc5a11f68e91db" => &[
+            (0, 12908, None, "MainLake", Some("Surface"), true),
+            (1, 12909, None, "SmallLake", Some("Surface"), true),
+            (2, 8180, Some("Sector-Selenea_City04_FarmsDomeTree"), "GoodWorldWater", Some("Water_IcedLake"), false),
+            (6, 63825, Some("Sector-Selenea_City03_SpatialPort"), "GoodWorldWater", Some("WorldWater_Iced"), false),
+            (7, 63826, Some("Sector-Selenea_City03_SpatialPort"), "GoodWorldWater", Some("WorldWater_Iced"), false),
+        ],
+        "Planet-Prime" => &[(41, 13521, None, "WaterSmall", None, true)],
+        "Planet-Skeo" => &[(41, 34166, None, "GoodWorldWater", None, true)],
+        "Planet-Toxicity" => &[(8, 51447, None, "LittleLakes", None, false), (16, 51451, None, "WaterAmberdeadForest", None, false)],
         _ => &[],
     }
 }
