@@ -549,6 +549,24 @@ pub fn harvestable_enabled(game: &mut Game, wo: i32) {
     }
 }
 
+/// Visual-only resync for food growers after a planet switch. The server grows their
+/// inventory while the planet is inactive; the client's copy may not have advanced.
+pub(super) fn arrived_food_growth(game: &mut Game, wo: i32, out: &mut Vec<(u64, f32)>) {
+    let Some(w) = game.wos.get(&wo) else { return };
+    if !matches!(game.data.groups[w.group].id.as_str(), "Farm1" | "Farm2" | "VegetableGrower1" | "VegetableGrower2") {
+        return;
+    }
+    let Some(second) = harvestable(game, wo).and_then(|h| h.second) else { return };
+    out.extend(items(game, second).into_iter().filter_map(|item| {
+        let w = game.wos.get(&item)?;
+        if w.planet_hash() != game.planet_hash() || !w.growth.is_finite() || w.growth <= EPSILON {
+            return None;
+        }
+        let net = w.net?;
+        game.net.carries(net, "GrowthProxy").then_some((net, w.growth))
+    }));
+}
+
 /// The growing spots (spawnOnThis) of the prefabs that grow on one, in the machine's frame, and
 /// the height of the soil others raycast onto; measured on the game (the dump has no transforms).
 const SPOTS: &[(&str, [f32; 3], [f32; 3])] = &[("VegetableGrower1", [0.00476, 1.249, 0.03], [-0.005, 0.992, -0.1265]), ("VegetableGrower2", [0.00476, 1.249, 0.03], [-0.005, 0.992, -0.1265])];
@@ -960,6 +978,54 @@ mod tests {
         assert_eq!(game.wos[&vegetable].position, [50.00476, 6.249, 0.03]);
         let net = game.wos[&vegetable].net.unwrap();
         assert_eq!(game.net.objects[&net].position, [50.00476, 6.249, 0.03], "late joiners see it there");
+    }
+
+    #[test]
+    fn visual_regression_toxicity_farm_sends_authoritative_growth_on_arrival() {
+        use crate::testkit::{join, sent, world};
+        let Some((mut game, _)) = world() else { return };
+        if game.net_data.planet_index("Toxicity").is_none() || !game.scenes.planets.contains_key("Toxicity") {
+            eprintln!("skipping Toxicity arrival: no Toxicity scene tables");
+            return;
+        }
+        join(&mut game, 2, "Bob");
+        game.rules.world.dlc_planets = vec!["Toxicity".into()];
+        let farm = build(&mut game, "Farm1", [50.0, 5.0, 0.0]);
+        let toxic = crate::data::stable_hash("Toxicity");
+        game.wos.get_mut(&farm).unwrap().planet = toxic;
+        crate::machines::tick(&mut game);
+        let (seeds, second) = (game.wos[&farm].linked_inventory, game.wos[&farm].secondary_inventories[0]);
+        game.add_new_item(game.data.group("Vegetable0Seed").unwrap(), seeds, 0);
+        let crops = game.inventories[&second].items.clone();
+        assert_eq!(crops.len(),5);
+        game.net.out.clear();
+        for (i, &id) in crops.iter().enumerate() {
+            assert_eq!(game.wos[&id].position,[50.0,5.0,0.0]);
+            set_growth(&mut game,id,if i==0 { 44.0 } else { 100.0 },false);
+        }
+        assert!(sent(&game,"GrowthProxy.SetCurrentGrowthClientRpc").is_empty(), "off-planet growth stays silent");
+        crate::planets::switch_to_planet(&mut game, toxic, 0, 0);
+        assert_eq!(game.planet_id(),"Toxicity");
+        let updates = sent(&game,"GrowthProxy.SetCurrentGrowthClientRpc");
+        for (i,&id) in crops.iter().enumerate() {
+            let w=&game.wos[&id];
+            assert_ne!(w.position,[50.0,5.0,0.0]);
+            let net = w.net.unwrap();
+            let expected = if i==0 {44.0} else {100.0};
+            assert!(updates.iter().any(|u| u.object==net && u.args[0].as_f64()==Some(expected) && u.to.reaches(1) && u.to.reaches(2)), "crop {i}: authoritative arrival growth {expected} absent from {} notifications",updates.len());
+            let active_delta = game.net.out.iter().position(|(_,kind,b)| {
+                *kind==crate::protocol::NETWORK_VARIABLE_DELTA && crate::wire::Reader::new(b).packed_u64()==Some(net)
+            }).expect("crop activation delta");
+            let replay = game.net.out.iter().position(|(_,kind,b)| {
+                if *kind!=crate::protocol::CLIENT_RPC { return false; }
+                let mut r=crate::wire::Reader::new(b);
+                if r.packed_u64()!=Some(net) || r.packed_u16().is_none() { return false; }
+                r.packed_u32().and_then(|m| game.net.spec.get(m)).is_some_and(|m| m.name=="GrowthProxy.SetCurrentGrowthClientRpc")
+            }).expect("crop growth replay");
+            assert!(active_delta < replay);
+            assert_eq!(f64::from(w.growth),expected);
+        }
+        assert_eq!(game.inventories[&second].items,crops);
     }
 
     use crate::game::Args;
