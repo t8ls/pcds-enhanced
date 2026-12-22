@@ -320,6 +320,22 @@ pub fn rpc(game: &mut Game, client: u64, object: u64, behaviour: u16, name: &str
             let reply = name.replace("ServerRpc", "ClientRpc");
             broadcast(game, client, object, &reply, &[], range);
         }
+        "PlayerShareState.StartMagnetServerRpc" => {
+            let id = a.i(0);
+            // A scene object may only exist on the clients. Reject known foreign targets.
+            let local = game.wos.get(&id).map_or_else(|| crate::model::is_from_scene(id),
+                |w| w.planet_hash() == game.planet_hash() || (w.planet_hash() == 0 && crate::model::is_from_scene(id)));
+            if game.player_object(client) == Some(object) && id > 0 && local {
+                let range = player_field(game, "PlayerShareState", "_broadcastRange", 100.0);
+                broadcast(game, client, object, "PlayerShareState.StartMagnetClientRpc", &[json!(id)], range);
+            }
+        }
+        "PlayerShareState.StopMagnetServerRpc" => {
+            // A spectator can leave the broadcast radius while the magnet is running.
+            if game.player_object(client) == Some(object) {
+                game.net.rpc(Target::Except(client), object, "PlayerShareState.StopMagnetClientRpc", &[]);
+            }
+        }
         "PlayerShareState.StartMiningServerRpc" => {
             let range = player_field(game, "PlayerShareState", "_broadcastRange", 100.0);
             broadcast(game, client, object, "PlayerShareState.StartMiningClientRpc", &[a.0[0].clone(), a.0[1].clone(), a.0[2].clone()], range);
@@ -751,6 +767,35 @@ mod tests {
         let (handler, _) = g.net.find_class("WorldObjectsHandler").unwrap();
         let counted = list(&g, handler, "WorldObjectsHandler", "_constructedPanelTypes").iter().find(|i| i32::from_le_bytes(i[0..4].try_into().unwrap()) == 7).map(|i| i32::from_le_bytes(i[4..8].try_into().unwrap()));
         assert_eq!(counted, Some(1));
+    }
+
+    #[test]
+    fn magnet_starts_near_its_owner_and_stops_for_all_observers() {
+        let Some((mut g, ann)) = world() else { return };
+        let start = "PlayerShareState.StartMagnetServerRpc";
+        let stop = "PlayerShareState.StopMagnetServerRpc";
+        if g.net.spec.hash(start).is_none() { assert_ne!(g.net_data.game_version, "2.210"); return; }
+        join(&mut g, 2, "Bob");
+        let far = join(&mut g, 3, "Carl");
+        g.net.move_object(far, [5000.0, 3.0, 5000.0], None);
+        let (target, _) = place(&mut g, "Container1", [560.0, 3.0, 495.0]);
+        g.net.out.clear();
+        send_on(&mut g, 2, ann, start, &[json!(target)]);
+        send_on(&mut g, 2, ann, stop, &[]);
+        send_on(&mut g, 1, ann, start, &[json!(0)]);
+        let planet = g.planet_hash();
+        g.wos.get_mut(&target).unwrap().planet = planet.wrapping_add(1);
+        send_on(&mut g, 1, ann, start, &[json!(target)]);
+        g.wos.get_mut(&target).unwrap().planet = planet;
+        send_on(&mut g, 1, ann, start, &[json!(target)]);
+        let started = sent(&g, "PlayerShareState.StartMagnetClientRpc");
+        assert_eq!(started.len(), 1);
+        assert_eq!((started[0].to, started[0].object, &started[0].args), (Target::Only(2), ann, &vec![json!(target)]));
+        send_on(&mut g, 1, ann, stop, &[]);
+        let stopped = sent(&g, "PlayerShareState.StopMagnetClientRpc");
+        assert_eq!(stopped.len(), 1);
+        assert_eq!((stopped[0].to, stopped[0].object), (Target::Except(1), ann));
+        assert!(stopped[0].args.is_empty());
     }
 
     /// Jumping, building, deconstructing and mining are shown to the players in range of the

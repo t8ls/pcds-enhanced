@@ -1,16 +1,18 @@
 # Linux preview · The Planet Crafter 2.210
 
+Stop and back up your world before upgrading. Extract fresh format 8 tables. Missing rules now default to `drones.nearestFirst=true` and `drones.keepCargo=true`. Explicit `false` values still apply. To opt in on an existing installation, set both keys to `true` in your existing `rules.json`.
+
 This unofficial preview targets Steam App 1284190, game 2.210, Steam Build
 27444506. Use the normal Steam client to join. This preview is intentionally not
 marked stable. See BUILD-INFO.json for the exact source commit and binary SHA-256.
-The in-game server executable still reports the upstream version 0.8.10.
+Run `pcds --version` to check for 0.9.0-preview.8.
 
 ## What is in this preview
 
 - Linux x86_64 setup assistant, with a new world or a copy of an exported save,
   optional authenticated SteamCMD download and an optional systemd service.
-- Algae generation on Prime, Skeo, Toxicity and Humble: setup reads
-  the six verified supplemental water-surface colliders from the local game install.
+- Local extraction: setup reads
+  the water surfaces and scene links for all seven planets from the local game install.
   Existing volume and energy behaviour is preserved. The launcher enables live water following.
 - T2 rockets launch automatically after crafting. The 2.210 start message now identifies the spawned rocket; the visible ascent was confirmed with the stock client.
 
@@ -33,7 +35,7 @@ join code or private save. Native Windows has a separate download in Releases.
 From the exact clean source checkout used to build the tested Linux binary:
 
 ```sh
-python3 packaging/beta/linux/package-preview.py /path/to/pcds BINARY_SHA256 v0.9.0-preview.7 /path/to/new-stage
+python3 packaging/beta/linux/package-preview.py /path/to/pcds BINARY_SHA256 v0.9.0-preview.8 /path/to/new-stage
 ```
 
 This stages an executable ZIP, a separate matching source archive and

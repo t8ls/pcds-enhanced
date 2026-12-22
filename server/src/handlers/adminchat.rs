@@ -140,6 +140,36 @@ mod tests {
     }
 
     #[test]
+    fn logistics_pause_rpc_respects_operators_and_round_trips() {
+        use crate::testkit::{reload, send_scene, var};
+        let Some(mut g) = world() else { return };
+        let rpc = "LogisticManager.SetPausedServerRpc";
+        if g.net.spec.hash(rpc).is_none() { assert_ne!(g.net_data.game_version, "2.210"); return; }
+        let check = |g: &Game, paused: bool| {
+            let net = g.net.find_class("LogisticManager").unwrap().0;
+            assert_eq!(var(g, net, "LogisticManager", "_paused"), vec![u8::from(paused)]);
+            assert_eq!(crate::logistics::control_status(g).paused, paused);
+            assert_eq!(g.save.world["logisticsPaused"].as_bool().unwrap_or(false), paused);
+        };
+        send_scene(&mut g, 2, rpc, &[json!(true)]);
+        check(&g, false);
+        send_scene(&mut g, 1, rpc, &[json!(true)]);
+        check(&g, true);
+        let mut back = reload(&mut g);
+        join(&mut back, 7, "Late");
+        check(&back, true);
+        send_scene(&mut g, 2, rpc, &[json!(false)]);
+        check(&g, true);
+        send_scene(&mut g, 1, rpc, &[json!(false)]);
+        check(&g, false);
+        say(&mut g, "!admin drones stop");
+        check(&g, true);
+        g.access.lists.operators.clear();
+        send_scene(&mut g, 1, rpc, &[json!(false)]);
+        check(&g, true);
+    }
+
+    #[test]
     fn drone_control_checks_verified_operator_and_revocation() {
         let Some(mut g) = world() else { return };
         crate::testkit::send_scene(&mut g, 2, "ChatHandler.SendChatMessageServerRpc", &[json!("!admin drones stop")]);
@@ -173,6 +203,14 @@ mod tests {
         let snapshot = crate::handoff::snapshot(&mut g).unwrap();
         let (n, d, s, scenes) = crate::game::test_tables().unwrap();
         let mut g = crate::handoff::restore(n, d, s, &snapshot, scenes).unwrap();
+        // This is a version-specific migration. Exercise refusal on the actual tables
+        // before testing the legacy repair with the version it was verified for.
+        if g.net_data.game_version != "2.103" {
+            assert!(say(&mut g, "!admin repair-keycards").contains("verified for game 2.103 only"));
+            assert_eq!(g.inventories[&old].items, cards);
+            assert_eq!((g.wos.len(), g.inventories.len()), counts);
+            g.net_data.game_version = "2.103".into();
+        }
         g.net.out.clear();
         crate::testkit::send_scene(&mut g, 1, "ChatHandler.SendChatMessageServerRpc", &[json!("!admin repair-keycards")]);
         assert!(sent(&g, "ChatHandler.ReceiveChatMessageClientRpc")[0].args[1].as_str().unwrap().contains("restored"));
@@ -196,10 +234,9 @@ mod tests {
     #[test]
     fn keycard_door_repair_requires_an_unlinked_unambiguous_inventory() {
         let Some(mut g) = world() else { return };
-        let version = g.net_data.game_version.clone();
         g.net_data.game_version = "future".into();
         assert!(say(&mut g, "!admin repair-keycards").contains("verified for game 2.103 only"));
-        g.net_data.game_version = version;
+        g.net_data.game_version = "2.103".into();
         assert!(say(&mut g, "!admin repair-keycards").contains("travel to Selenea"));
         g.planet = g.net_data.planet_index("Selenea").unwrap();
         assert!(say(&mut g, "!admin repair-keycards").contains("no stranded"));

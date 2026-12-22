@@ -29,8 +29,22 @@ fn drain(game: &Game) -> f32 {
     game.save.settings["modifierGaugeDrain"].as_f64().unwrap_or(1.0) as f32
 }
 
+// 2.210 generalized the fourth gauge. Keep the existing save slot and pre-2.210 wire names.
+const REMOVE_DAMAGE: &str = "PlayerGaugesHandler.RemoveDamagesServerRpc";
+pub(crate) fn gauge_name<'a>(game: &Game, var: &'a str) -> &'a str {
+    if !var.starts_with("_toxic") || game.net.spec.hash(REMOVE_DAMAGE).is_none() {
+        return var;
+    }
+    match var {
+        "_toxicValue" => "_damagesValue",
+        "_toxicMaxValue" => "_damagesMaxValue",
+        "_toxicDecreaseValue" => "_damagesDecreaseValue",
+        _ => var,
+    }
+}
+
 fn get_f(game: &Game, object: u64, var: &str) -> f32 {
-    match game.net.get(object, CLASS, var) {
+    match game.net.get(object, CLASS, gauge_name(game, var)) {
         Some(VarValue::Plain(b)) if b.len() == 4 => f32::from_le_bytes(b[..4].try_into().unwrap()),
         _ => 0.0,
     }
@@ -41,7 +55,7 @@ fn get_b(game: &Game, object: u64, var: &str) -> bool {
 }
 
 fn set_f(game: &mut Game, object: u64, var: &str, v: f32) {
-    game.net.set(object, CLASS, var, enc::float(v));
+    game.net.set(object, CLASS, gauge_name(game, var), enc::float(v));
 }
 
 fn set_b(game: &mut Game, object: u64, var: &str, v: bool) {
@@ -205,7 +219,7 @@ pub fn rpc(game: &mut Game, client: u64, object: u64, name: &str, a: &Args) -> b
         "PlayerGaugesHandler.AddOxygenServerRpc" => add(game, object, "_oxygenValue", "_oxygenMaxValue", a.f(0)),
         "PlayerGaugesHandler.AddWaterServerRpc" => add(game, object, "_thirstValue", "_thirstMaxValue", a.f(0)),
         "PlayerGaugesHandler.AddHealthServerRpc" => add_health(game, object, a.f(0)),
-        "PlayerGaugesHandler.RemoveToxicServerRpc" => {
+        "PlayerGaugesHandler.RemoveToxicServerRpc" | REMOVE_DAMAGE => {
             let v = (get_f(game, object, "_toxicValue") - a.f(0)).max(0.0);
             set_f(game, object, "_toxicValue", v);
         }
@@ -257,7 +271,7 @@ mod tests {
             ("PlayerGaugesHandler.AddOxygenServerRpc", json!(30.5), [80.5, 50.0, 50.0, 40.0]),
             ("PlayerGaugesHandler.AddWaterServerRpc", json!(80.0), [50.0, 100.0, 50.0, 40.0]),
             ("PlayerGaugesHandler.AddHealthServerRpc", json!(-10.0), [50.0, 50.0, 40.0, 40.0]),
-            ("PlayerGaugesHandler.RemoveToxicServerRpc", json!(55.0), [50.0, 50.0, 50.0, 0.0]),
+            (if g.net.spec.hash(REMOVE_DAMAGE).is_some() { "PlayerGaugesHandler.RemoveDamagesServerRpc" } else { "PlayerGaugesHandler.RemoveToxicServerRpc" }, json!(55.0), [50.0, 50.0, 50.0, 0.0]),
             ("PlayerGaugesHandler.DrinkServerRpc", json!(-60), [50.0, 0.0, 50.0, 40.0]),
             ("PlayerGaugesHandler.BreathServerRpc", json!(20), [70.0, 50.0, 50.0, 40.0]),
             ("PlayerGaugesHandler.EatServerRpc", json!(-50), [50.0, 50.0, 0.0, 0.0]),

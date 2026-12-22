@@ -147,7 +147,9 @@ pub fn convert(text: &str, world_seed: u32, version: &str) -> Result<SaveFile, S
     let planets = list(&section(1).replace("unitBiomassLevel", "unitPlantsLevel"), "planets")?
         .iter()
         .map(|p| {
+            let specific = p["specificUnlocks"].as_bool();
             let mut p = record(p, &[("planetId", json!("")), ("unitOxygenLevel", json!(0.0)), ("unitHeatLevel", json!(0.0)), ("unitPressureLevel", json!(0.0)), ("unitPlantsLevel", json!(0.0)), ("unitInsectsLevel", json!(0.0)), ("unitAnimalsLevel", json!(0.0)), ("unitPurificationLevel", json!(0.0))]);
+            if let Some(flag) = specific { p["specificUnlocks"] = json!(flag); }
             if p["planetId"] == "" {
                 p["planetId"] = json!("Prime");
             }

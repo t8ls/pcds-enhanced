@@ -13,7 +13,7 @@ pub const SUB_TYPES: [&str; 17] = ["WallNull", "WallPlain", "WallCorridor", "Wal
 const WALL_CORRIDOR: i32 = 2;
 
 /// GameConfig.undergroundConstructionLocation: below it panels take their underground look.
-const UNDERGROUND: f32 = -500.0;
+pub(crate) const UNDERGROUND: f32 = -500.0;
 
 /// PanelsResources.GetPanelGroupConstructible.
 pub fn panel_group(game: &Game, sub_type: i32) -> Option<usize> {

@@ -161,6 +161,10 @@ pub struct Logistics {
     #[serde(skip)]
     navigation_dirty: bool,
     #[serde(skip)]
+    underground: std::sync::OnceLock<Vec<DeliveryRoom>>,
+    #[serde(skip)]
+    reroute: bool,
+    #[serde(skip)]
     navigation_epoch: u64,
     #[serde(skip)]
     navigation_cursor: usize,
@@ -187,14 +191,109 @@ fn tick_time(game: &Game, tick: u64) -> GameTime {
     if f64::from(young) < crate::clock::EXACT_AFTER { GameTime::at(f64::from(young)) } else { GameTime::at(tick as f64 / game.net_data.tick_rate as f64) }
 }
 
-/// The GameObject's position, for a world object that has one.
+// PodUnderground uses a separate build space far below its entrance. Keep the
+// physical inventory and item IDs there, but use the hatch for both route costs
+// and actual logistics transfers. A low Y alone never establishes a connection.
+struct DeliveryRoom {
+    planet: i32,
+    bounds: crate::machines::Bounds,
+    hatches: std::sync::Arc<[V3]>,
+}
+
+fn delivery_rooms(game: &Game) -> Vec<DeliveryRoom> {
+    use crate::machines::Bounds;
+    let Some(offset) = game.data.group_prefabs["PodUnderground"]["components"].as_array()
+        .and_then(|cs| cs.iter().find(|c| c["path"] == "Volumes" && c["type"] == "PerformancerDisableIfFarAway"))
+        .map(|c| crate::geometry::v3(&c["pose"]["position"]))
+        .filter(|p| p[1] < crate::panels::UNDERGROUND)
+    else { return Vec::new() };
+    let mut rooms = Vec::new();
+    let mut pending = Vec::new();
+    for id in &game.constructed {
+        let Some(w) = game.wos.get(id) else { continue };
+        let group = game.data.groups[w.group].id.as_str();
+        let planet = w.planet_hash();
+        if group == "PodUnderground" {
+            let shift = crate::geometry::rotate(w.rotation, offset);
+            let [x, y, z] = [0, 1, 2].map(|i| w.position[i] + shift[i]);
+            let bounds = Bounds { min: [x - 4.0, y - 0.1, z - 4.0], max: [x + 4.0, y + 6.1, z + 4.0] };
+            rooms.push((planet, bounds, w.position));
+        } else if w.position[1] < crate::panels::UNDERGROUND
+            && matches!(group, "pod" | "podAngle" | "InteriorStairs1" | "Pod4x" | "Pod9xA" | "Pod9xB" | "Pod9xC" | "Biolab" | "biodome")
+            && let Some(bounds) = crate::machines::inside_bounds(game, w)
+        {
+            pending.push((planet, bounds));
+        }
+    }
+    // Build each connected component once. A room shared by two entrances
+    // must keep both, regardless of build order or number of hops inside.
+    let mut result = Vec::new();
+    while let Some((planet, root, hatch)) = rooms.pop() {
+        let mut hatches = vec![hatch];
+        let mut component = vec![root];
+        let mut next = 0;
+        while next < component.len() {
+            let adjacent = |other: i32, b: &Bounds| {
+                let a = &component[next];
+                let overlap = [0, 1, 2].map(|k| a.max[k].min(b.max[k]) - a.min[k].max(b.min[k]));
+                planet == other && overlap.iter().all(|&d| d >= -0.5)
+                    && overlap.iter().filter(|&&d| d > 1.0).count() >= 2
+            };
+            let mut found = Vec::new();
+            let mut i = 0;
+            while i < pending.len() {
+                if adjacent(pending[i].0, &pending[i].1) {
+                    found.push(pending.swap_remove(i).1);
+                } else { i += 1; }
+            }
+            i = 0;
+            while i < rooms.len() {
+                if adjacent(rooms[i].0, &rooms[i].1) {
+                    let (_, bounds, entrance) = rooms.swap_remove(i);
+                    hatches.push(entrance);
+                    found.push(bounds);
+                } else { i += 1; }
+            }
+            component.extend(found);
+            next += 1;
+        }
+        hatches.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let hatches: std::sync::Arc<[V3]> = hatches.into();
+        result.extend(component.into_iter().map(|bounds| DeliveryRoom { planet, bounds, hatches: hatches.clone() }));
+    }
+    result
+}
+
+fn approach(game: &Game, planet: i32, p: V3, from: V3) -> V3 {
+    if p[1] >= crate::panels::UNDERGROUND { return p; }
+    game.ext.logistics.underground.get_or_init(|| delivery_rooms(game)).iter()
+        .find(|r| r.planet == planet && r.bounds.contains(p))
+        .and_then(|r| r.hatches.iter().copied().min_by(|a,b|
+            motion::distance_sq(*a, from).total_cmp(&motion::distance_sq(*b, from))))
+        .unwrap_or(p)
+}
+
+fn delivery_point(game: &Game, planet: i32, p: V3) -> V3 {
+    approach(game, planet, p, p)
+}
+
+/// Logistics endpoint of a world object with a live GameObject.
 fn go_position(game: &Game, wo: i32) -> Option<V3> {
     let net = game.wos.get(&wo)?.net?;
-    game.net.objects.get(&net).map(|o| o.position)
+    game.net.objects.get(&net).map(|o| delivery_point(game, planet_of(game, wo), o.position))
+}
+
+fn pickup_point(game: &Game, wo: i32, from: V3) -> V3 {
+    game.wos.get(&wo).map(|w| approach(game, w.planet_hash(), w.position, from)).unwrap_or([0.0; 3])
+}
+
+fn approach_live(game: &Game, wo: i32, from: V3) -> Option<V3> {
+    let net = game.wos.get(&wo)?.net?;
+    game.net.objects.get(&net).map(|o| approach(game, planet_of(game, wo), o.position, from))
 }
 
 fn wo_position(game: &Game, wo: i32) -> V3 {
-    game.wos.get(&wo).map(|w| w.position).unwrap_or([0.0; 3])
+    game.wos.get(&wo).map(|w| delivery_point(game, w.planet_hash(), w.position)).unwrap_or([0.0; 3])
 }
 
 fn planet_of(game: &Game, wo: i32) -> i32 {
@@ -259,12 +358,12 @@ fn send_to_observers(game: &mut Game, hidden: &[u64], kind: u32, body: Vec<u8>) 
 fn set_state(game: &mut Game, uid: u32, state: State) {
     let l = &mut game.ext.logistics;
     let Some(t) = l.tasks.get_mut(&uid) else { return };
+    // Cancellation, inventory removal and drone arrival can all finish the same job.
+    if t.state == State::Done { return; }
     t.state = state;
-    let e = l.entities.entry(t.demand).or_default();
-    if state == State::Done {
-        e.waiting -= 1;
+    if state == State::Done && let Some(e) = l.entities.get_mut(&t.demand) {
+        e.waiting = (e.waiting - 1).max(0);
     }
-    e.waiting = e.waiting.max(0);
 }
 
 /// RemoveItemFromInventoryServerRpc as the server calls it (no reply: it is to itself).
@@ -309,6 +408,7 @@ pub fn init(game: &mut Game) {
     game.ext.logistics.paused = game.save.world["logisticsPaused"].as_bool().unwrap_or(false);
     if let Some(o) = game.net.find_class(MANAGER).and_then(|(o, _)| game.net.objects.get_mut(&o)) {
         o.init(MANAGER, "_hasLogisticsEnabled", enc::bool(false));
+        o.init(MANAGER, "_paused", enc::bool(game.ext.logistics.paused));
     }
 }
 
@@ -347,9 +447,15 @@ pub fn tick(game: &mut Game) {
     }
 }
 
-pub fn rpc(game: &mut Game, client: u64, _object: u64, _behaviour: u16, name: &str, _a: &Args) -> bool {
+pub fn rpc(game: &mut Game, client: u64, object: u64, behaviour: u16, name: &str, a: &Args) -> bool {
     let me = Target::Only(client);
     match name {
+        "LogisticManager.SetPausedServerRpc" => {
+            let identity = game.clients.get(&client).filter(|c| c.ready.is_some()).and_then(|c| c.verified_steam_id);
+            if game.access.is_operator(identity) && game.net.find_class(MANAGER) == Some((object, behaviour)) {
+                set_paused(game, a.b(0));
+            }
+        }
         "LogisticManager.RetrieveDronesCountServerRpc" => {
             let planet = game.planet_hash();
             let (mut supply, mut demand) = (0, 0);
@@ -380,7 +486,10 @@ pub fn rpc(game: &mut Game, client: u64, _object: u64, _behaviour: u16, name: &s
 /// registers (MachineDroneStation.SetDroneStationInventory).
 pub fn on_instantiated(game: &mut Game, wo: i32) {
     let Some(w) = game.wos.get(&wo) else { return };
-    if game.data.groups[w.group].constructible { game.ext.logistics.navigation_dirty = true; }
+    if game.data.groups[w.group].constructible {
+        game.ext.logistics.navigation_dirty = true;
+        if game.ext.logistics.underground.take().is_some() { game.ext.logistics.reroute = true; }
+    }
     let id = game.data.groups[w.group].id.clone();
     if let Some(c) = game.data.prefab_components(&id, "Drone").first().map(|c| (*c).clone()) {
         let vis = game.data.prefab_components(&id, "DroneNetworkVibility").first().map(|c| (*c).clone()).unwrap_or(Doc::Null);
@@ -394,6 +503,7 @@ pub fn on_instantiated(game: &mut Game, wo: i32) {
             game.ext.logistics.stations.insert(wo, station);
         }
     }
+    if game.ext.logistics.stations.contains_key(&wo) { game.ext.logistics.reroute = true; }
     control::object_changed(game, id == "Sign" || game.ext.logistics.stations.contains_key(&wo));
 }
 
@@ -410,7 +520,10 @@ pub fn on_go_destroyed(game: &mut Game, wo: i32) {
 
 /// A world object was destroyed: its drone (Drone.OnDestroy) or station goes.
 pub fn on_destroyed(game: &mut Game, wo: &WorldObject) {
-    if game.data.groups[wo.group].constructible { game.ext.logistics.navigation_dirty = true; }
+    if game.data.groups[wo.group].constructible {
+        game.ext.logistics.navigation_dirty = true;
+        if game.ext.logistics.underground.take().is_some() { game.ext.logistics.reroute = true; }
+    }
     if game.ext.logistics.drones.contains_key(&wo.id) {
         drone_on_destroy(game, wo.id);
         game.ext.logistics.drones.shift_remove(&wo.id);
@@ -418,7 +531,10 @@ pub fn on_destroyed(game: &mut Game, wo: &WorldObject) {
     }
     control::forget_drone(game, wo.id);
     let station = game.ext.logistics.stations.remove(&wo.id).is_some();
-    if station { control::station_removed(game, wo.id); }
+    if station {
+        control::station_removed(game, wo.id);
+        game.ext.logistics.reroute = true;
+    }
     control::object_changed(game, station || game.data.groups[wo.group].id == "Sign");
 }
 
@@ -435,7 +551,7 @@ pub fn remove_inventory(game: &mut Game, inventory: i32) {
     let tasks: Vec<u32> = l.all_tasks.iter().map(|(_, uid)| *uid).collect();
     for uid in tasks {
         let t = &game.ext.logistics.tasks[&uid];
-        if t.demand == inventory || (t.supply == Some(inventory) && t.state == State::ToSupply) {
+        if t.demand == inventory || (t.supply == Some(inventory) && matches!(t.state, State::NotAttributed | State::ToSupply)) {
             set_state(game, uid, State::Done);
         }
     }
@@ -471,6 +587,13 @@ fn remove_first(list: &mut Vec<i32>, v: i32) {
 
 fn frame(game: &mut Game, tick: u64) {
     control::persist_older_homes(game);
+    // A changed entrance or station affects active routes as well as future orders.
+    if std::mem::take(&mut game.ext.logistics.reroute) {
+        let flying: Vec<_> = game.ext.logistics.fleet.iter().copied().collect();
+        for d in flying {
+            set_task(game, d, drone_task(game, d));
+        }
+    }
     // The wire has the game's int tick (Game::tick_number).
     send_transforms(game, tick as i32);
     update(game);
@@ -561,7 +684,7 @@ fn update(game: &mut Game) {
         }
     }
     let dt = tick_seconds(game);
-    let (own_distance, avoid) = (game.rules.drones.nearest_first, game.rules.drones.avoid_obstacles);
+    let avoid = game.rules.drones.avoid_obstacles;
     let l = &mut game.ext.logistics;
     let count = l.access.len();
     let start = l.navigation_cursor % count.max(1);
@@ -573,8 +696,8 @@ fn update(game: &mut Game) {
         if motion::length_sq(a.target) <= motion::EPSILON || !powered.contains(&a.planet) {
             continue;
         }
-        // The game's job compares with the minimum distance of the drone added last, for every drone.
-        let arrived = if own_distance { motion::distance_sq(a.target, dr.position) < dr.distance_min * dr.distance_min } else { motion::distance(a.target, dr.position) < l.min_target_distance };
+        // Match update_state even when a different tier joined the fleet last.
+        let arrived = motion::distance(a.target, dr.position) < dr.distance_min;
         if arrived {
             l.at_target.push_back(i);
             continue;
@@ -623,7 +746,7 @@ fn stations_enable_logistics_with_legacy_and_multiple_authored_groups() {
     assert!(station_gate(&Doc::Null, Some(1), |g| g == 1, resolve));
 }
 
-fn tasks_coroutine(game: &mut Game) {
+fn initialize_logistics_inventories(game: &mut Game) {
     if !game.ext.logistics.inventories_inited {
         let ids: Vec<i32> = game.inventories.values().filter(|i| !i.logistic.demand.is_empty() || !i.logistic.supply.is_empty()).map(|i| i.id).collect();
         for id in ids {
@@ -638,6 +761,10 @@ fn tasks_coroutine(game: &mut Game) {
         game.ext.logistics.demand = demand;
         game.ext.logistics.inventories_inited = true;
     }
+}
+
+fn tasks_coroutine(game: &mut Game) {
+    initialize_logistics_inventories(game);
     if game.ext.logistics.updating == 0 {
         // SetGlobalLogisticsEnabled: is a drone station built anywhere?
         let enabled = station_gate(
@@ -680,7 +807,7 @@ fn set_inventory_status(game: &mut Game, inventory: i32) {
     let tasks: Vec<u32> = l.all_tasks.iter().map(|(_, uid)| *uid).collect();
     for uid in tasks {
         let t = &game.ext.logistics.tasks[&uid];
-        let stale = if t.demand == inventory { !demand_groups.contains(&t.group) } else { t.supply == Some(inventory) && !supply_groups.contains(&t.group) };
+        let stale = if t.demand == inventory { !demand_groups.contains(&t.group) } else { t.supply == Some(inventory) && matches!(t.state, State::NotAttributed | State::ToSupply) && !supply_groups.contains(&t.group) };
         if stale {
             set_state(game, uid, State::Done);
         }
@@ -847,53 +974,8 @@ fn set_logistic_tasks(game: &mut Game) {
                 }
                 by_group
             });
-            // The game's loops count `available` down to none and stop there: a group met with none left
-            // (an earlier group of the demand took the last) takes all it finds, and its first supply is
-            // the only one looked at when it finds nothing. That is done as the game does it.
-            if available <= 0 {
-                for i in 0..suppliers_of_g[g].len() {
-                    let (s, supply_planet, _) = suppliers_of_g[g][i];
-                    if s == d || supply_planet != planet {
-                        continue;
-                    }
-                    let by_group = item_groups.entry(s).or_insert_with(|| {
-                        let mut by_group: crate::idmap::FxHashMap<usize, Vec<i32>> = Default::default();
-                        for &wo in game.inventories.get(&s).map(|i| i.items.as_slice()).unwrap_or_default() {
-                            if let Some(w) = game.wos.get(&wo) {
-                                by_group.entry(w.group).or_default().push(wo);
-                            }
-                        }
-                        by_group
-                    });
-                    for &wo in by_group.get(&g).map(Vec::as_slice).unwrap_or_default() {
-                        if create_task(game, Some(s), d, wo, false).is_some() {
-                            available -= 1;
-                            if available == 0 {
-                                break;
-                            }
-                        }
-                    }
-                    if available == 0 {
-                        break;
-                    }
-                }
-                if available == 0 {
-                    continue;
-                }
-                for &wo in pickables.get(&g).map(Vec::as_slice).unwrap_or_default() {
-                    if game.ext.logistics.all_tasks.contains_key(&wo) {
-                        continue;
-                    }
-                    let ok = game.wos.get(&wo).is_some_and(|w| w.net.is_some() && motion::length_sq(w.position) >= 1e-10 && can_grab(game, w) && w.planet_hash() == planet);
-                    if ok && create_task(game, None, d, wo, true).is_some() {
-                        available -= 1;
-                        if available == 0 {
-                            break;
-                        }
-                    }
-                }
-                continue;
-            }
+            // One free slot is shared by all requested groups, including ground pickups.
+            if available <= 0 { break; }
             // What a demand of this group on this planet may take, from the supplies and then from the ground.
             // drones.nearestFirst: from the supplies nearest to the demand first, so the list is the demand's own.
             let mut nearest_list;
@@ -902,7 +984,7 @@ fn set_logistic_tasks(game: &mut Game) {
                 let mut order: Vec<(i32, f32)> = suppliers_of_g[g]
                     .iter()
                     .filter(|e| e.1 == planet && e.0 != d)
-                    .map(|e| (e.0, motion::distance_sq(wo_position(game, entity_wo(game, e.0).unwrap()), to)))
+                    .map(|e| (e.0, motion::distance_sq(pickup_point(game, entity_wo(game, e.0).unwrap(), to), to)))
                     .collect();
                 order.sort_by(|a, b| a.1.total_cmp(&b.1));
                 let mut list = Vec::new();
@@ -974,7 +1056,8 @@ fn set_logistic_tasks(game: &mut Game) {
     let mut over = Vec::new();
     for (wo, uid) in entries {
         let t = &game.ext.logistics.tasks[&uid];
-        if is_full(game, t.demand) {
+        let missing = matches!(t.state, State::NotAttributed | State::ToSupply) && !pickup_available(game, t);
+        if missing || !game.inventories.contains_key(&t.demand) || is_full(game, t.demand) {
             set_state(game, uid, State::Done);
             over.push(wo);
         } else if t.state == State::Done {
@@ -1023,8 +1106,7 @@ fn assign_idle_drones_in_game_order(game: &mut Game) {
     let mut i = 0;
     while i < game.ext.logistics.access.len() {
         if let Some(d) = game.ext.logistics.access[i].filter(|d| control::recalled_station(game, *d).is_none()) {
-            let Some(task) = non_attributed_task(game, planet_of(game, d)) else { break };
-            if drone_task(game, d).is_none() {
+            if drone_task(game, d).is_none() && let Some(task) = non_attributed_task(game, planet_of(game, d)) {
                 set_task(game, d, Some(task));
             }
         }
@@ -1046,14 +1128,17 @@ fn release_drones_in_game_order(game: &mut Game) {
             continue;
         }
         let planet = task_planet(game, &t);
-        let from = wo_position(game, if t.spawned { t.wo } else { t.supply_wo.unwrap() });
+        let source = if t.spawned { t.wo } else { t.supply_wo.unwrap() };
         let mut distances: Vec<(i32, i32)> = game
             .ext
             .logistics
             .stations
             .iter()
             .filter(|(_, s)| s.planet == planet)
-            .map(|(st, _)| (*st, motion::distance(station_position(game, *st), from).round_ties_even() as i32))
+            .map(|(st, _)| {
+                let p = station_position(game, *st);
+                (*st, motion::distance(p, pickup_point(game, source, p)).round_ties_even() as i32)
+            })
             .collect();
         // _stationsDistancesBuffer.Sort(): LogisticStationDistanceToTask.CompareTo, nearest first.
         let _ = crate::dotnet_sort::sort_by(&mut distances, |a, b| a.1.cmp(&b.1));
@@ -1067,23 +1152,10 @@ fn release_drones_in_game_order(game: &mut Game) {
     }
 }
 
-/// drones.nearestFirst, second frame: every drone already flying with no task takes the best free one
-/// (next_task_for_drone), and a drone with nothing on its planet does not end the round.
+/// Compare idle and docked drones in the same round. Otherwise a distant
+/// returning drone takes a local pickup before its station gets a chance.
 fn assign_idle_drones_nearest(game: &mut Game) {
-    if !game.ext.logistics.access_created {
-        release_drones_nearest(game);
-        return;
-    }
-    game.ext.logistics.updating = 2;
-    let mut i = 0;
-    while i < game.ext.logistics.access.len() {
-        if let Some(d) = game.ext.logistics.access[i].filter(|d| drone_task(game, *d).is_none()) {
-            if let Some(task) = next_task_for_drone(game, d) {
-                set_task(game, d, Some(task));
-            }
-        }
-        i += 1;
-    }
+    release_drones_nearest(game);
 }
 
 /// drones.nearestFirst: highest priority, then the shortest pickup from an available station.
@@ -1095,53 +1167,51 @@ fn release_drones_nearest(game: &mut Game) {
     // Count compatible parked drones once, rather than sorting all stations for every item.
     let mut available: Vec<_> = game.ext.logistics.stations.iter().filter_map(|(st, s)| {
         let count = items(game, s.inventory).iter().filter(|wo| game.wos.get(wo).is_some_and(|w| s.groups.contains(&w.group) && !control::station_recall_matches(game, *st, w.group))).count();
-        (count > 0).then(|| (*st, s.planet, station_position(game, *st), count))
+        (count > 0).then(|| (*st, s.planet, station_position(game, *st), count, false))
     }).collect();
-    struct Job {
-        uid: u32,
-        order: usize,
-        priority: i32,
-        planet: i32,
-        from: V3,
-        station: Option<usize>,
-        distance: f32,
+    available.extend(game.ext.logistics.access.iter().flatten().filter_map(|&d| {
+        let dr = game.ext.logistics.drones.get(&d)?;
+        (dr.task.is_none() && control::recalled_station(game, d).is_none())
+            .then(|| (d, planet_of(game, d), dr.position, 1, true))
+    }));
+    if available.is_empty() { return; }
+    // A dock can run out and an idle drone can accept only one order. Removing
+    // either can only increase the best distance. Re-rank just the affected
+    // job when it reaches the front, instead of sorting every job every time.
+    use std::cmp::Reverse;
+    let mut ranked = std::collections::BinaryHeap::new();
+    let rank = |game: &Game, available: &[(i32, i32, V3, usize, bool)], order: usize, uid: u32| {
+        let t = game.ext.logistics.tasks.get(&uid)?;
+        if t.state != State::NotAttributed { return None; }
+        let source = if t.spawned { t.wo } else { t.supply_wo? };
+        let planet = task_planet(game, t);
+        let priority = game.inventories.get(&t.demand)?.logistic.priority;
+        let pos = game.wos.get(&source)?.position;
+        let (distance, index) = available.iter().enumerate()
+            .filter(|(_, s)| s.3 > 0 && s.1 == planet)
+            .map(|(i, s)| {
+                let pickup = approach(game, planet, pos, s.2);
+                // Non-negative, finite squared distances sort in bit order.
+                (motion::distance_sq(s.2, pickup).to_bits(), i)
+            }).min()?;
+        Some((priority, Reverse(distance), Reverse(order), uid, index))
+    };
+    for (order, (_, &uid)) in game.ext.logistics.all_tasks.iter().enumerate() {
+        if let Some(job) = rank(game, &available, order, uid) { ranked.push(job); }
     }
-    let mut tasks: Vec<_> = game.ext.logistics.all_tasks.iter().enumerate().filter_map(|(order, (_, uid))| {
-        let t = game.ext.logistics.tasks.get(uid)?;
-        if t.state != State::NotAttributed || (!t.spawned && t.supply_wo.is_none()) {
-            return None;
-        }
-        Some(Job {
-            uid: *uid, order,
-            priority: game.inventories.get(&t.demand)?.logistic.priority,
-            planet: task_planet(game, t),
-            from: wo_position(game, if t.spawned { t.wo } else { t.supply_wo.unwrap() }),
-            station: None, distance: f32::INFINITY,
-        })
-    }).collect();
-    while !available.is_empty() && !tasks.is_empty() {
-        for t in &mut tasks {
-            t.station = available.iter().enumerate().filter(|(_, s)| s.1 == t.planet)
-                .min_by(|(_, a), (_, b)| motion::distance_sq(a.2, t.from).total_cmp(&motion::distance_sq(b.2, t.from)))
-                .map(|(i, _)| i);
-            t.distance = t.station.map_or(f32::INFINITY, |i| motion::distance_sq(available[i].2, t.from));
-        }
-        // Pop the best job; these ranks stay valid until a station runs out of drones.
-        tasks.sort_unstable_by(|a, b| a.priority.cmp(&b.priority)
-            .then_with(|| b.distance.total_cmp(&a.distance)).then_with(|| b.order.cmp(&a.order)));
-        while let Some(t) = tasks.pop() {
-            let Some(i) = t.station else { continue };
-            if let Some(d) = release_one_drone(game, available[i].0) {
+    while let Some((_, _, Reverse(order), uid, i)) = ranked.pop() {
+        let (id, _, _, count, flying) = available[i];
+        if count > 0 {
+            let candidate = if flying { Some(id) } else { release_one_drone(game, id) };
+            if let Some(d) = candidate {
                 available[i].3 -= 1;
-                add_to_fleet(game, d, false);
-                set_task(game, d, Some(t.uid));
-                if available[i].3 > 0 { continue; }
-            } else {
-                tasks.push(t);
+                if !flying { add_to_fleet(game, d, false); }
+                set_task(game, d, Some(uid));
+                continue;
             }
-            available.remove(i);
-            break;
+            available[i].3 = 0;
         }
+        if let Some(job) = rank(game, &available, order, uid) { ranked.push(job); }
     }
 }
 
@@ -1161,7 +1231,25 @@ fn non_attributed_task(game: &Game, planet: i32) -> Option<u32> {
 /// drones.nearestFirst the best one (next_task_for_drone).
 fn next_task(game: &Game, d: i32) -> Option<u32> {
     if control::recalled_station(game, d).is_some() { return None; }
-    if game.rules.drones.nearest_first { next_task_for_drone(game, d) } else { non_attributed_task(game, planet_of(game, d)) }
+    if !game.rules.drones.nearest_first { return non_attributed_task(game, planet_of(game, d)); }
+    let task = next_task_for_drone(game, d)?;
+    // A chain delivery can finish between two dispatch rounds. Leave the job
+    // free if there is a closer eligible drone ready to pick it up.
+    let t = &game.ext.logistics.tasks[&task];
+    let source = if t.spawned { t.wo } else { t.supply_wo? };
+    let here = game.ext.logistics.drones[&d].position;
+    let dist = |p| motion::distance_sq(p, pickup_point(game, source, p));
+    let best = dist(here);
+    let planet = planet_of(game, d);
+    let closer = game.ext.logistics.stations.iter().any(|(st, s)| {
+        s.planet == planet && dist(station_position(game, *st)) < best &&
+            game.inventories.get(&s.inventory).is_some_and(|i| i.items.iter().any(|wo| game.wos.get(wo)
+                .is_some_and(|w| s.groups.contains(&w.group) && !control::station_recall_matches(game, *st, w.group))))
+    }) || game.ext.logistics.fleet.iter().any(|&other| {
+        other != d && planet_of(game, other) == planet && drone_task(game, other).is_none()
+            && dist(game.ext.logistics.drones[&other].position) < best && control::recalled_station(game, other).is_none()
+    });
+    (!closer).then_some(task)
 }
 
 /// drones.nearestFirst: explicit demand priority first, then shortest empty flight; ties retain
@@ -1175,7 +1263,7 @@ fn next_task_for_drone(game: &Game, d: i32) -> Option<u32> {
         let t = &l.tasks[uid];
         if t.state != State::NotAttributed || task_planet(game, t) != planet { return None; }
         let source = if t.spawned { t.wo } else { t.supply_wo? };
-        let source = go_position(game, source)?;
+        let source = approach_live(game, source, position)?;
         let priority = game.inventories.get(&t.demand)?.logistic.priority;
         Some((*uid, priority, motion::distance_sq(position, source)))
     }).min_by(|a, b| b.1.cmp(&a.1).then_with(|| a.2.total_cmp(&b.2))).map(|t| t.0)
@@ -1244,11 +1332,7 @@ fn manager_add_drone(game: &mut Game, d: i32) {
     }
     let inventory = game.ext.logistics.drones[&d].inventory;
     if !items(game, inventory).is_empty() {
-        if game.rules.drones.keep_cargo {
-            drop_drone_cargo(game, d);
-        } else {
-            find_demand_or_destroy_content(game, d);
-        }
+        resume_drone_cargo(game, d);
     }
 }
 
@@ -1266,35 +1350,37 @@ fn manager_remove_drone(game: &mut Game, d: i32) {
     l.fleet.shift_remove(&d);
 }
 
-/// FindDemandForDroneOrDestroyContent. A drone's own inventory never belongs to a constructed
-/// world object, so CreateNewTaskForWorldObject refuses it and the content is always destroyed.
-fn find_demand_or_destroy_content(game: &mut Game, d: i32) {
+/// A cold save contains the cargo but not the in-flight task. The drone is
+/// already loaded: reserve a destination, never treat its inventory as a
+/// constructed supplier. A missing destination must not consume saved items.
+fn resume_drone_cargo(game: &mut Game, d: i32) {
     let planet = planet_of(game, d);
     let inventory = game.ext.logistics.drones[&d].inventory;
-    let Some(&wo) = items(game, inventory).first() else { return };
-    set_task(game, d, None);
-    let group = game.wos.get(&wo).map(|w| w.group);
-    for demand in game.ext.logistics.demand.clone() {
-        let Some(inv) = game.inventories.get(&demand) else { continue };
-        if inv.is_full() || entity_planet(game, demand) != planet {
-            continue;
-        }
-        for g in inv.logistic.demand.clone() {
-            if Some(g) == group {
-                if let Some(task) = create_task(game, Some(inventory), demand, wo, false) {
-                    set_state(game, task, State::ToDemand);
-                    set_task(game, d, Some(task));
-                    return;
-                }
-            }
+    let cargo = items(game, inventory);
+    if cargo.len() == 1 && let Some(group) = game.wos.get(&cargo[0]).map(|w| w.group) {
+        initialize_logistics_inventories(game);
+        let wo = cargo[0];
+        let from = game.ext.logistics.drones[&d].position;
+        let target = game.ext.logistics.demand.iter().copied().filter_map(|demand| {
+            let inv = game.inventories.get(&demand)?;
+            let entity = game.ext.logistics.entities.get(&demand)?;
+            let dest = entity.wo?;
+            if planet_of(game, dest) != planet || !inv.logistic.demand.contains(&group)
+                || inv.size - inv.items.len() as i32 <= entity.waiting || !game.is_authorized(inv, wo)
+            { return None; }
+            let point = approach_live(game, dest, from)?;
+            Some((demand, inv.logistic.priority, motion::distance_sq(from, point)))
+        }).min_by(|a, b| b.1.cmp(&a.1).then_with(|| a.2.total_cmp(&b.2)));
+        if let Some((demand, _, _)) = target && let Some(uid) = create_task(game, None, demand, wo, false) {
+            set_state(game, uid, State::ToDemand);
+            set_task(game, d, Some(uid));
+            return;
         }
     }
-    if drone_task(game, d).is_none() {
-        game.destroy_world_object(wo, false);
-    }
+    drop_drone_cargo(game, d);
 }
 
-/// drones.keepCargo: a failed or interrupted delivery does not consume its cargo.
+/// Preserve interrupted cargo on the drone's own planet.
 fn drop_drone_cargo(game: &mut Game, d: i32) {
     let Some(dr) = game.ext.logistics.drones.get(&d) else { return };
     let (inventory, position, planet) = (dr.inventory, dr.position, planet_of(game, d));
@@ -1337,7 +1423,7 @@ fn return_drone_to_station(game: &mut Game, st: i32, d: i32) -> bool {
     if !game.inventories.get(&inventory).is_some_and(|i| !i.is_full()) {
         return false;
     }
-    game.add_existing_item(d, inventory, true, 0);
+    if !control::valid_home(game, d, st) || !game.add_existing_item(d, inventory, true, 0) { return false; }
     control::remember_station(game, d, st);
     park_drone(game, d);
     if let Some(s) = game.ext.logistics.stations.get_mut(&st) {
@@ -1458,7 +1544,7 @@ fn add_to_fleet(game: &mut Game, d: i32, then_assign: bool) {
     } else {
         manager_add_drone(game, d);
     }
-    if then_assign && game.ext.logistics.drones.contains_key(&d) {
+    if then_assign && game.ext.logistics.drones.contains_key(&d) && drone_task(game, d).is_none() {
         let task = next_task(game, d);
         set_task(game, d, task);
     }
@@ -1495,10 +1581,11 @@ fn set_task(game: &mut Game, d: i32, task: Option<u32>) {
         go_to_station(game, d);
         return;
     };
+    let from = game.ext.logistics.drones[&d].position;
     let target = match t.state {
-        State::ToSupply if t.spawned => go_position(game, t.wo),
-        State::ToSupply => t.supply_wo.filter(|_| items(game, inventory).is_empty()).and_then(|w| go_position(game, w)),
-        State::ToDemand => go_position(game, t.demand_wo),
+        State::ToSupply if t.spawned => approach_live(game, t.wo, from),
+        State::ToSupply => t.supply_wo.filter(|_| items(game, inventory).is_empty()).and_then(|w| approach_live(game, w, from)),
+        State::ToDemand => approach_live(game, t.demand_wo, from),
         State::Done => None,
         State::NotAttributed | State::Loading | State::Unloading => return,
     };
@@ -1546,15 +1633,24 @@ fn update_state(game: &mut Game, d: i32) {
 }
 
 /// Drone.DroneLoad.
+fn pickup_available(game: &Game, t: &Task) -> bool {
+    if t.spawned {
+        game.wos.get(&t.wo).is_some_and(|w| w.net.is_some() && w.is_placed() && can_grab(game, w))
+    } else {
+        t.supply.is_some_and(|inv| game.holder(t.wo) == Some(inv))
+    }
+}
+
 fn drone_load(game: &mut Game, d: i32, uid: u32) {
     let t = game.ext.logistics.tasks[&uid].clone();
     let inventory = game.ext.logistics.drones[&d].inventory;
-    if t.spawned {
-        add_world_object_to_inventory(game, t.wo, inventory, true);
-    } else if let Some(s) = t.supply.filter(|s| game.inventories.get(s).is_some_and(|i| i.items.contains(&t.wo))) {
-        remove_item(game, t.wo, s);
-        game.add_existing_item(t.wo, inventory, true, 0);
+    // A player or an autocrafter may have taken it since dispatch. Move only on success.
+    let loaded = pickup_available(game, &t) && if t.spawned {
+        add_world_object_to_inventory(game, t.wo, inventory, true)
     } else {
+        game.add_existing_item(t.wo, inventory, true, 0)
+    };
+    if !loaded {
         end_assignment(game, d);
         return;
     }
@@ -1576,7 +1672,9 @@ fn drone_unload(game: &mut Game, d: i32, uid: u32) {
 /// ground instead); next task or back to a station.
 fn end_assignment(game: &mut Game, d: i32) {
     let Some(inventory) = game.ext.logistics.drones.get(&d).map(|dr| dr.inventory) else { return };
-    if game.rules.drones.keep_cargo {
+    let resumed = drone_task(game, d).and_then(|uid| game.ext.logistics.tasks.get(&uid))
+        .is_some_and(|t| t.supply.is_none() && !t.spawned);
+    if resumed || game.rules.drones.keep_cargo {
         drop_drone_cargo(game, d);
     } else if let Some(&wo) = items(game, inventory).first() {
         game.destroy_world_object(wo, false);
@@ -1635,11 +1733,11 @@ fn closest_available_station(game: &mut Game, d: i32) {
     let planet = planet_of(game, d);
     let Some(dr) = game.ext.logistics.drones.get(&d) else { return };
     let position = dr.position;
-    let mut chosen = valid_station(game, dr.station);
+    let mut chosen = dr.station.filter(|s| control::valid_home(game, d, *s));
     let mut best = f32::MAX;
     let mut candidates = Vec::new();
     for (st, s) in game.ext.logistics.stations.iter() {
-        if s.planet != planet {
+        if s.planet != planet || !control::valid_home(game, d, *st) {
             continue;
         }
         candidates.push(*st);

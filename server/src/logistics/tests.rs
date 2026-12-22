@@ -713,7 +713,7 @@ fn drone_farm_runs_for_hours() {
         demands.push(di);
     }
     assert!(crate::energy::has_enough(&game, game.planet_hash()));
-    let rss = || std::fs::read_to_string("/proc/self/status").unwrap().lines().find(|l| l.starts_with("VmRSS")).map(|l| l.split_whitespace().nth(1).unwrap().to_string()).unwrap_or_default();
+    let rss = || std::fs::read_to_string("/proc/self/status").unwrap_or_default().lines().find(|l| l.starts_with("VmRSS")).map(|l| l.split_whitespace().nth(1).unwrap().to_string()).unwrap_or_default();
     let benchmark_start = std::time::Instant::now();
     let cold = std::time::Instant::now();
     refresh_navigation(&mut game);
@@ -777,6 +777,8 @@ fn reference_set_logistic_tasks(game: &mut Game) {
             if game.ext.logistics.priorities[&planet].get(&hash).is_some_and(|v| priority < *v) {
                 continue;
             }
+            // The reference search also enforces capacity across group boundaries.
+            if available == 0 { break; }
             for s in game.ext.logistics.supply.clone() {
                 let supplies = game.inventories.get(&s).is_some_and(|i| i.logistic.supply.contains(&g));
                 if s == d || entity_wo(game, s).is_none() || entity_planet(game, s) != planet || !supplies {
@@ -846,6 +848,7 @@ fn reference_set_logistic_tasks(game: &mut Game) {
 /// the way of their own demands; items on the ground; full inventories) from a seed.
 fn tasks_world(seed: u64) -> Option<Game> {
     let mut game = game()?;
+    game.rules.drones.nearest_first = false;
     // The ids the game picks at random are the same in both worlds of a seed.
     game.rng = crate::game::Rng::fixed(seed);
     let mut rng = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
@@ -937,7 +940,7 @@ fn the_search_for_tasks_makes_the_tasks_the_first_search_made_in_the_same_order(
 #[test]
 fn a_drone_preserves_cargo_if_destination_fills_during_flight() {
     let Some(mut game) = game() else { return };
-    game.rules.drones.keep_cargo = true;
+    assert!(game.rules.drones.keep_cargo);
     build(&mut game, "EnergyGenerator6", [40.0, 2.0, 0.0]);
     let station = build(&mut game, "DroneStation1", [10.0, 2.0, 10.0]);
     let supply = build(&mut game, "Container1", [25.0, 2.0, 10.0]);
@@ -1163,7 +1166,25 @@ fn deliveries_on_a_downloaded_world_clear_the_real_map() {
     let text = std::fs::read_to_string(std::env::var("PCDS_BENCH_SAVE").expect("a private save copy required")).unwrap();
     let (net, data, spec, scenes) = crate::game::test_tables().expect("game tables required");
     let imported = crate::oldsave::import(&text, 1, &net.game_version).unwrap();
-    let mut game = Game::with_clock(net, data, spec, SaveFile::from_text(&imported), scenes, Some(0.0));
+    // Keep every collider but isolate the tagged delivery from existing orders and
+    // other drones. An occupied fleet is free to do other jobs or dock elsewhere.
+    let mut save = SaveFile::from_text(&imported);
+    let mut drones = HashSet::new();
+    save.objects.retain(|w| {
+        if matches!(w["gId"].as_str(), Some("Drone1" | "Drone2" | "Drone3")) {
+            drones.insert(w["id"].to_string());
+            return false;
+        }
+        true
+    });
+    for inv in &mut save.inventories {
+        inv["supplyGrps"] = json!("");
+        inv["demandGrps"] = json!("");
+        if let Some(ids) = inv["woIds"].as_str() {
+            inv["woIds"] = json!(ids.split(',').filter(|id| !drones.contains(*id)).collect::<Vec<_>>().join(","));
+        }
+    }
+    let mut game = Game::with_clock(net, data, spec, save, scenes, Some(0.0));
     game.rules.drones = crate::rules::Drones { nearest_first: true, avoid_obstacles: true, keep_cargo: true };
     let map = game.data.drone_navigation.get().expect("extracted collision map required");
     build(&mut game, "EnergyGenerator6", [560.0, 20.0, 600.0]);
@@ -1198,7 +1219,9 @@ fn deliveries_on_a_downloaded_world_clear_the_real_map() {
     };
     let mut last = None;
     let mut checked = 0;
-    for tick in 1..=60_000 {
+    let mut delivered = None;
+    let mut docked = None;
+    for tick in 1..=240_000 {
         game.sim_time = Some(tick as f64 * 0.005);
         game.tick();
         if let Some(d) = game.ext.logistics.drones.get(&drone) {
@@ -1218,11 +1241,25 @@ fn deliveries_on_a_downloaded_world_clear_the_real_map() {
             }
         }
         game.net.out.clear();
-        if items(&game, demand).contains(&cargo) && items(&game, station).contains(&drone) { break; }
+        if items(&game, demand).contains(&cargo) {
+            delivered.get_or_insert(tick);
+            // Returning drones may choose a nearer station. Require both the physical
+            // inventory entry and the station's available set, on the correct planet.
+            if let Some((id, _)) = game.ext.logistics.stations.iter().find(|(_, s)|
+                s.planet == game.planet_hash() && s.parked.contains(&drone)
+                    && game.inventories[&s.inventory].items.contains(&drone))
+            {
+                docked = Some(*id);
+                println!("DONE {} {:.3}s delivered={:.3}s station={id}", game.planet_id(),
+                    tick as f64 * 0.005, delivered.unwrap() as f64 * 0.005);
+                break;
+            }
+        }
     }
     assert!(checked >= 2, "must check real flights, not an idle world");
     assert!(items(&game, demand).contains(&cargo), "cargo never arrived");
-    assert!(items(&game, station).contains(&drone), "drone never returned to its station");
+    assert!(docked.is_some(), "drone never became available at a station");
+    assert!(!game.ext.logistics.fleet.contains(&drone));
     println!("downloaded world: {checked} cruise segments cleared all {} terrain and {} constructed-building bounds; cargo delivered and drone returned", terrain.len(), buildings.len());
 }
 
@@ -1362,12 +1399,12 @@ fn route_planning_is_bounded_and_fair_across_the_fleet() {
     assert!(game.ext.logistics.drones.values().all(|d| d.route_goal==Some(d.target)));
 }
 
-/// The rules drones.nearestFirst and drones.avoidObstacles are off by default, and then the
-/// game's order and the game's straight flight are what run.
+/// Disabling proximity dispatch retains the game's order and straight flight.
 #[test]
 fn with_the_drone_rules_off_dispatch_and_flight_are_the_games() {
     let Some(mut game) = game() else { return };
-    assert!(!game.rules.drones.nearest_first && !game.rules.drones.avoid_obstacles);
+    game.rules.drones.nearest_first = false;
+    assert!(!game.rules.drones.avoid_obstacles);
     build(&mut game, "EnergyGenerator6", [40.0, 2.0, 0.0]);
     // The first registered supply serves the demand, however far it is.
     let far = build(&mut game, "Container1", [1000.0, 2.0, 20.0]);
@@ -1408,6 +1445,7 @@ fn with_the_drone_rules_off_dispatch_and_flight_are_the_games() {
 #[test]
 fn a_drone_loses_cargo_if_destination_fills_during_flight_as_in_the_game() {
     let Some(mut game) = game() else { return };
+    game.rules.drones.keep_cargo = false;
     build(&mut game, "EnergyGenerator6", [40.0, 2.0, 0.0]);
     let station = build(&mut game, "DroneStation1", [10.0, 2.0, 10.0]);
     let supply = build(&mut game, "Container1", [25.0, 2.0, 10.0]);
@@ -1435,4 +1473,443 @@ fn a_drone_loses_cargo_if_destination_fills_during_flight_as_in_the_game() {
     assert!(filled, "control: the drone picked up the iron before the destination filled");
     assert!(!game.wos.contains_key(&cargo), "the game destroys what the drone still carries");
     assert!(items(&game, station).contains(&drone), "the drone still returns home");
+}
+
+#[test]
+fn underground_deliveries_use_only_a_connected_hatch_and_release_the_drone() {
+    let Some(mut g) = game() else { return };
+    let hash = g.planet_hash();
+    let hatch = [100.0, 210.0, 120.0];
+    let room = [100.0, -1090.0, 128.0];
+    let inside = [100.0, -1089.0, 136.0];
+    build(&mut g, "EnergyGenerator6", [75.0, 210.0, 100.0]);
+    let station = build(&mut g, "DroneStation1", [80.0, 210.0, 100.0]);
+    let surface = build(&mut g, "Container1", [100.0, 210.0, 100.0]);
+    let underground = build(&mut g, "Container1", inside);
+    build(&mut g, "PodUnderground", hatch);
+    build(&mut g, "pod", [100.0, -1090.0, 136.0]);
+    assert_eq!(wo_position(&g, underground), inside, "disconnected room");
+    build(&mut g, "pod", room);
+    assert_eq!(wo_position(&g, underground), hatch);
+    assert_eq!(go_position(&g, underground), Some(hatch));
+    assert_eq!(delivery_point(&g, hash.wrapping_add(1), inside), inside);
+    let outside = [112.0, -1089.0, 136.0];
+    assert_eq!(delivery_point(&g, hash, outside), outside);
+    let [home, a, b] = [station, surface, underground].map(|w| g.wos[&w].linked_inventory);
+    let drone = add(&mut g, "Drone1", home);
+    let cargo = add(&mut g, "Iron", a);
+    let iron = g.data.group("Iron").unwrap();
+    let mut tick = g.ext.logistics.last_tick;
+    for (from, to) in [(a, b), (b, a)] {
+        for inv in [from, to] {
+            let l = &mut g.inventories.get_mut(&inv).unwrap().logistic;
+            l.supply = if inv == from { vec![iron] } else { vec![] };
+            l.demand = if inv == to { vec![iron] } else { vec![] };
+            set_dirty(&mut g, inv);
+        }
+        let start = tick;
+        for _ in 0..80 * 30 {
+            tick += 1;
+            frame(&mut g, tick);
+            if let Some(d) = g.ext.logistics.drones.get(&drone) {
+                assert!(d.position[1] > 180.0, "drone descended into the remote room");
+            }
+            g.net.out.clear();
+            if items(&g, to).contains(&cargo) && items(&g, home).contains(&drone) { break; }
+        }
+        assert_eq!(items(&g, to), [cargo]);
+        assert!(items(&g, from).is_empty());
+        assert!(items(&g, home).contains(&drone));
+        assert_eq!(g.wos[&underground].position, inside);
+        println!("HATCH {} ticks={}", g.planet_id(), tick - start);
+    }
+}
+
+#[test]
+fn reservations_stop_at_the_last_slot_across_groups() {
+    for nearest in [false, true] {
+        let Some(mut g) = game() else { return };
+        g.rules.drones.nearest_first = nearest;
+        let a = build(&mut g, "Container1", [25., 2., 10.]);
+        let b = build(&mut g, "Container1", [30., 2., 10.]);
+        let [a,b] = [a,b].map(|w| g.wos[&w].linked_inventory);
+        let groups = ["Iron", "ice"].map(|s| g.data.group(s).unwrap());
+        for item in ["Iron", "ice", "ice"] { add(&mut g, item, a); }
+        g.inventories.get_mut(&a).unwrap().logistic.supply = groups.to_vec();
+        g.inventories.get_mut(&b).unwrap().logistic.demand = groups.to_vec();
+        g.inventories.get_mut(&b).unwrap().size = 1;
+        set_dirty(&mut g, a);
+        set_dirty(&mut g, b);
+        set_logistic_tasks(&mut g);
+        assert_eq!(g.ext.logistics.entities[&b].waiting, 1);
+        assert_eq!(g.ext.logistics.all_tasks.len(), 1);
+    }
+}
+
+#[test]
+fn completing_an_order_twice_keeps_the_other_reservation() {
+    let Some(mut g) = game() else { return };
+    let (_, first, other) = dispatch_scenario(&mut g);
+    let inv = g.ext.logistics.tasks[&other].demand;
+    set_state(&mut g, first, State::Done);
+    set_state(&mut g, first, State::Done);
+    assert_eq!(g.ext.logistics.entities[&inv].waiting, 1);
+}
+
+#[test]
+fn idle_foreign_slot_does_not_block_local_work_in_game_order() {
+    let Some(mut g) = game() else { return };
+    g.rules.drones.nearest_first = false;
+    let (first, far, _) = dispatch_scenario(&mut g);
+    g.wos.get_mut(&first).unwrap().planet = if g.planet_id() == "Prime" { stable_hash("Skeo") } else { stable_hash("Prime") };
+    let second = build(&mut g, "Drone1", [10., 4., 10.]);
+    add_to_fleet(&mut g, second, false);
+    assign_idle_drones(&mut g);
+    assert_eq!(drone_task(&g, second), Some(far));
+}
+
+#[test]
+fn nearest_dispatch_compares_returning_and_parked_drones() {
+    let Some(mut g) = game() else { return };
+    assert!(g.rules.drones.nearest_first);
+    let (returning, far, near) = dispatch_scenario(&mut g);
+    set_state(&mut g, far, State::Done);
+    let st = build(&mut g, "DroneStation1", [24., 2., 10.]);
+    let inv = g.wos[&st].linked_inventory;
+    let parked = add(&mut g, "Drone1", inv);
+    assign_idle_drones(&mut g);
+    release_drones(&mut g);
+    assert_eq!(drone_task(&g, returning), None);
+    assert_eq!(drone_task(&g, parked), Some(near));
+}
+
+#[test]
+fn removing_a_supplier_does_not_cancel_goods_already_aboard() {
+    let Some((mut g, d, _, source, target, tick)) = drone_control_loaded() else { return };
+    let cargo = items(&g, g.ext.logistics.drones[&d].inventory)[0];
+    g.inventories.get_mut(&source).unwrap().logistic.supply.clear();
+    set_dirty(&mut g, source);
+    for i in 1..=1200 { frame(&mut g, tick + i); }
+    assert_eq!(items(&g, target), [cargo]);
+    assert_eq!(g.ext.logistics.entities[&target].waiting, 0);
+}
+
+#[test]
+fn stale_pickups_release_the_slot_even_without_a_drone() {
+    let Some(mut g) = game() else { return };
+    let a = build(&mut g, "Container1", [25., 2., 10.]);
+    let b = build(&mut g, "Container1", [30., 2., 10.]);
+    let [a,b] = [a,b].map(|w| g.wos[&w].linked_inventory);
+    let iron = g.data.group("Iron").unwrap();
+    let cargo = add(&mut g, "Iron", a);
+    g.inventories.get_mut(&a).unwrap().logistic.supply = vec![iron];
+    g.inventories.get_mut(&b).unwrap().logistic.demand = vec![iron];
+    set_dirty(&mut g, a);
+    set_dirty(&mut g, b);
+    set_logistic_tasks(&mut g);
+    assert_eq!(g.ext.logistics.entities[&b].waiting, 1);
+    let player = g.create_inventory(3, 0, 0, &[], &[]);
+    assert!(g.transfer_one(a, player, cargo, 0));
+    set_logistic_tasks(&mut g);
+    assert_eq!(g.ext.logistics.entities[&b].waiting, 0);
+    assert_eq!(items(&g, player), [cargo]);
+}
+
+#[test]
+fn connected_hatches_reroute_midflight_and_split_after_demolition() {
+    let Some(mut g) = game() else { return };
+    let hash = g.planet_hash();
+    let west = [100., 210., 120.];
+    let east = [132., 210., 120.];
+    build(&mut g, "EnergyGenerator6", [75., 210., 120.]);
+    build(&mut g, "PodUnderground", west);
+    let hatch = build(&mut g, "PodUnderground", east);
+    let bridge = build(&mut g, "pod", [116., -1090., 120.]);
+    for x in [108., 124.] { build(&mut g, "pod", [x, -1090., 120.]); }
+    let inside = [108., -1089., 120.];
+    let target = build(&mut g, "Container1", inside);
+    let src = build(&mut g, "Container1", [148., 210., 120.]);
+    let station = build(&mut g, "DroneStation1", [160., 210., 120.]);
+    let [a,b,home] = [src,target,station].map(|w| g.wos[&w].linked_inventory);
+    let d = add(&mut g, "Drone1", home);
+    let cargo = add(&mut g, "Iron", a);
+    let iron = g.data.group("Iron").unwrap();
+    g.inventories.get_mut(&a).unwrap().logistic.supply = vec![iron];
+    g.inventories.get_mut(&b).unwrap().logistic.demand = vec![iron];
+    set_dirty(&mut g, a);
+    set_dirty(&mut g, b);
+    assert_eq!(approach(&g, hash, inside, east), east);
+    assert_eq!(approach(&g, hash, inside, west), west);
+    let start = g.ext.logistics.last_tick;
+    let mut switched = None;
+    for i in 1..=2400 {
+        frame(&mut g, start + i);
+        if let Some(dr) = g.ext.logistics.drones.get(&d) {
+            assert!(dr.position[1] > 180.);
+            if switched == Some(i) { assert_eq!(dr.target[0], west[0]); }
+            if switched.is_none() && items(&g, dr.inventory).contains(&cargo) {
+                assert_eq!(dr.target[0], east[0]);
+                g.destroy_world_object(hatch, true);
+                switched = Some(i + 1);
+            }
+        }
+        if items(&g,b) == [cargo] && items(&g,home) == [d] { break; }
+    }
+    assert!(switched.is_some());
+    assert_eq!(items(&g,b), [cargo]);
+    assert_eq!(items(&g,home), [d]);
+    g.destroy_world_object(bridge, true);
+    let detached = [124., -1089., 120.];
+    assert_eq!(approach(&g, hash, detached, west), detached);
+    assert_eq!(approach(&g, hash, inside, east), west);
+}
+
+#[test]
+fn station_network_launch_dock_fallback_and_reassignment() {
+    for nearest in [false, true] {
+        let Some(mut g) = game() else { return };
+        g.rules.drones.nearest_first = nearest;
+        build(&mut g, "EnergyGenerator6", [40., 2., 80.]);
+        build(&mut g, "EnergyGenerator6", [45., 2., 80.]);
+        let far = build(&mut g, "DroneStation1", [170.,2.,10.]);
+        let close = build(&mut g, "DroneStation1", [10.,2.,10.]);
+        let src = build(&mut g, "Container1", [16.,2.,10.]);
+        let dst = build(&mut g, "Container1", [160.,2.,10.]);
+        let [f,c,a,b] = [far,close,src,dst].map(|w|g.wos[&w].linked_inventory);
+        let parked = add(&mut g,"Drone1",f);
+        let d = add(&mut g,"Drone1",c);
+        let cargo = add(&mut g,"Iron",a);
+        let iron = g.data.group("Iron").unwrap();
+        g.inventories.get_mut(&a).unwrap().logistic.supply = vec![iron];
+        g.inventories.get_mut(&b).unwrap().logistic.demand = vec![iron];
+        set_dirty(&mut g, a);
+        set_dirty(&mut g, b);
+        let mut tick = g.ext.logistics.last_tick;
+        for _ in 0..2400 {
+            tick += 1;
+            frame(&mut g,tick);
+            assert_eq!(drones_in_logistics(&g), 2);
+            assert_eq!(g.holder(parked), Some(f));
+            if g.holder(d)==Some(f) { break; }
+        }
+        assert_eq!(g.holder(cargo), Some(b), "power={} nearest={nearest} state={:?}",crate::energy::has_enough(&g,g.planet_hash()),g.ext.logistics.drones.get(&d).map(|d|(d.target,d.position,d.task)));
+        assert_eq!(g.holder(d), Some(f));
+        assert!(!g.ext.logistics.fleet.contains(&d));
+        assert_eq!(g.save.world["pcdsDroneStations"][d.to_string()], json!(far));
+        g.inventories.get_mut(&f).unwrap().size = 1;
+        let released = release_one_drone(&mut g, far).unwrap();
+        add_to_fleet(&mut g, released, true);
+        assert_eq!(g.ext.logistics.drones[&released].station, Some(close));
+        g.destroy_world_object(close, true);
+        let replacement = build(&mut g, "DroneStation1", [148., 2., 10.]);
+        let r = g.wos[&replacement].linked_inventory;
+        for _ in 0..1800 { tick += 1; frame(&mut g,tick); }
+        assert_eq!(g.holder(released), Some(r));
+        assert_eq!(drones_in_logistics(&g),2);
+        assert!(g.ext.logistics.fleet.is_empty());
+    }
+}
+
+#[test]
+fn stairs_connect_lower_workshop_and_two_crafters_share_one_recipe() {
+    let Some(mut g) = game() else { return };
+    let hatch = [100., 210., 120.];
+    build(&mut g, "EnergyGenerator6", [50., 210., 100.]);
+    build(&mut g, "PodUnderground", hatch);
+    build(&mut g, "InteriorStairs1", [108., -1096., 120.]);
+    build(&mut g, "pod", [116., -1096., 120.]);
+    let chest = build(&mut g, "Container1", [116., -1095., 121.]);
+    let a = build(&mut g, "AutoCrafter1", [115., -1095., 120.]);
+    let b = build(&mut g, "AutoCrafter1", [117., -1095., 120.]);
+    let target = g.data.group("Rod-iridium").unwrap();
+    let source = g.wos[&chest].linked_inventory;
+    for id in [a,b] {
+        g.ext.machines.energy.insert(id, true);
+        g.wos.get_mut(&id).unwrap().linked_groups = Some(vec![target]);
+        assert_eq!(wo_position(&g, id), hatch);
+        let inv = g.wos[&id].linked_inventory;
+        g.inventories.get_mut(&inv).unwrap().logistic.supply = vec![target];
+        set_dirty(&mut g, inv);
+    }
+    for group in g.data.groups[target].recipe.clone() { assert!(g.add_new_item(group,source,0).0); }
+    g.time += 10.;
+    crate::machines::tick(&mut g);
+    assert!(items(&g,source).is_empty());
+    let products: Vec<_> = [a,b].iter().flat_map(|w|items(&g,g.wos[w].linked_inventory)).collect();
+    assert_eq!(products.len(),1);
+    let st = build(&mut g,"DroneStation1",[75.,210.,120.]);
+    let home = g.wos[&st].linked_inventory;
+    let d = add(&mut g,"Drone1",home);
+    let dst = build(&mut g,"Container1",[88.,210.,120.]);
+    let dst = g.wos[&dst].linked_inventory;
+    g.inventories.get_mut(&dst).unwrap().logistic.demand = vec![target];
+    set_dirty(&mut g,dst);
+    let start = g.ext.logistics.last_tick;
+    for i in 1..=1800 {
+        frame(&mut g,start+i);
+        if let Some(dr) = g.ext.logistics.drones.get(&d) { assert!(dr.position[1]>180.); }
+    }
+    assert_eq!(items(&g,dst),products);
+    assert_eq!(items(&g,home),[d]);
+}
+
+#[test]
+fn loaded_drone_full_destination_survives_cold_and_hot_with_keep_cargo() {
+    for cold in [false, true] {
+        let Some((mut g, d, home, _, target, mut tick)) = drone_control_loaded() else { return };
+        g.rules.drones.keep_cargo = true;
+        let cargo = items(&g,g.ext.logistics.drones[&d].inventory)[0];
+        let planet = g.planet_hash();
+        while !is_full(&g,target) { add(&mut g,"ice",target); }
+        let filled = items(&g,target);
+        if cold {
+            g = crate::testkit::reload(&mut g);
+            tick = g.ext.logistics.last_tick;
+        } else {
+            let snap = crate::handoff::snapshot(&mut g).unwrap();
+            let (n,d,s,scenes) = crate::game::test_tables().unwrap();
+            g = crate::handoff::restore(n,d,s,&snap,scenes).unwrap();
+            crate::handoff::verify(&g,&snap).unwrap();
+        }
+        g.rules.drones.keep_cargo = true;
+        crate::energy::update_all_energy_requesters(&mut g);
+        assert!(crate::energy::has_enough(&g,planet));
+        for i in 1..=2400 { frame(&mut g, tick + i); }
+        assert_eq!(items(&g,target),filled);
+        assert!(g.wos[&cargo].is_placed() && !g.is_held(cargo));
+        assert_eq!(g.wos[&cargo].planet_hash(),planet);
+        assert_eq!(g.holder(d), Some(home),"cold={cold} power={} enabled={} fleet={:?} state={:?} station={:?} inv={home}",crate::energy::has_enough(&g,g.planet_hash()),g.ext.logistics.enabled,g.ext.logistics.fleet,g.ext.logistics.drones.get(&d).map(|d|(d.position,d.target,d.station,d.task)),g.ext.logistics.stations.iter().map(|(id,s)|(*id,s.inventory)).collect::<Vec<_>>());
+        assert!(g.ext.logistics.all_tasks.iter().next().is_none());
+    }
+}
+
+#[test]
+fn two_players_compete_with_a_drone_for_one_item() {
+    use crate::testkit::{backpack, send_scene};
+    for order in [[1,2], [2,1]] {
+        let Some(mut g) = crate::game::test_game(crate::game::tests::save()) else { return };
+        for client in order { crate::game::tests::join(&mut g, client, if client == 1 { "Ann" } else { "Bob" }); }
+        let a = build(&mut g, "Container1", [25., 2., 10.]);
+        let b = build(&mut g, "Container1", [30., 2., 10.]);
+        let [a,b] = [a,b].map(|w| g.wos[&w].linked_inventory);
+        let iron = g.data.group("Iron").unwrap();
+        let cargo = add(&mut g, "Iron", a);
+        g.inventories.get_mut(&a).unwrap().logistic.supply = vec![iron];
+        g.inventories.get_mut(&b).unwrap().logistic.demand = vec![iron];
+        set_dirty(&mut g, a);
+        set_dirty(&mut g, b);
+        set_logistic_tasks(&mut g);
+        let d = build(&mut g, "Drone1", [10.,4.,10.]);
+        add_to_fleet(&mut g,d,true);
+        let task = drone_task(&g,d).unwrap();
+        for client in order {
+            let bag = backpack(&g,client).0;
+            send_scene(&mut g, client,"InventoriesHandler.TransferItemServerRpc",&[json!(a),json!(bag),json!(cargo)]);
+        }
+        drone_load(&mut g,d,task);
+        assert_eq!(g.holder(cargo),Some(backpack(&g,order[0]).0));
+        assert_eq!(g.inventories.values().filter(|inv|inv.items.contains(&cargo)).count(),1);
+        assert_eq!(g.ext.logistics.entities[&b].waiting,0);
+        assert!(items(&g,b).is_empty());
+    }
+}
+
+#[test]
+fn two_builders_race_deconstruction_and_refill() {
+    use crate::testkit::{backpack, send_on, send_scene};
+    let Some((mut g, _)) = crate::testkit::world() else { return };
+    crate::game::tests::join(&mut g, 2, "Bob");
+    let (chest, net) = crate::testkit::place(&mut g,"Container1",[570.,3.,500.]);
+    let inv = g.wos[&chest].linked_inventory;
+    let bag = backpack(&g,2).0;
+    let cargo = add(&mut g,"Iron",bag);
+    for c in [1,2] { send_on(&mut g,c,net,"GroupNetworkBase.DeconstructServerRpc",&[json!(1.)]); }
+    send_scene(&mut g,2,"InventoriesHandler.TransferItemServerRpc",&[json!(bag),json!(inv),json!(cargo)]);
+    g.time += 2.;
+    crate::scene::tick(&mut g);
+    assert_eq!(g.holder(cargo),Some(inv));
+    assert!(g.wos.contains_key(&chest));
+    assert!(g.transfer_one(inv,bag,cargo,2));
+    let before = [1,2].map(|c| items(&g,backpack(&g,c).0).len());
+    let recipe = g.data.groups[g.wos[&chest].group].recipe.len();
+    for c in [2,1] { send_on(&mut g,c,net,"GroupNetworkBase.DeconstructServerRpc",&[json!(1.)]); }
+    g.time += 2.;
+    crate::scene::tick(&mut g);
+    assert!(!g.wos.contains_key(&chest));
+    assert_eq!(items(&g,bag).len(),before[1]+recipe);
+    assert_eq!(items(&g,backpack(&g,1).0).len(),before[0]);
+}
+
+#[test]
+fn shared_planet_change_preserves_in_flight_delivery_and_local_power() {
+    let Some((mut g, d, home, _, target, mut tick)) = drone_control_loaded() else { return };
+    crate::game::tests::join(&mut g, 2, "Bob");
+    let origin = g.planet_hash();
+    let cargo = items(&g,g.ext.logistics.drones[&d].inventory)[0];
+    let other = stable_hash(if g.planet_id() == "Prime" { "Skeo" } else { "Prime" });
+    g.rules.world.dlc_planets = vec!["Magnetaris".into(), "Humble".into(), "Toxicity".into()];
+    crate::planets::switch_to_planet(&mut g,other,0,0);
+    assert_eq!(g.planet_hash(),other);
+    assert_eq!(drones_in_logistics(&g),0);
+    let st = build(&mut g,"DroneStation1",[24.,2.,30.]);
+    let dock = g.wos[&st].linked_inventory;
+    let local = add(&mut g,"Drone2",dock);
+    let a = build(&mut g,"Container1",[25.,2.,10.]);
+    let b = build(&mut g,"Container1",[25.,2.,30.]);
+    let [a,b] = [a,b].map(|w|g.wos[&w].linked_inventory);
+    let item = add(&mut g,"Iron",a);
+    let iron = g.data.group("Iron").unwrap();
+    g.inventories.get_mut(&a).unwrap().logistic.supply = vec![iron];
+    g.inventories.get_mut(&b).unwrap().logistic.demand = vec![iron];
+    set_dirty(&mut g,a);
+    set_dirty(&mut g,b);
+    crate::energy::update_all_energy_requesters(&mut g);
+    assert!(crate::energy::has_enough(&g,origin) && !crate::energy::has_enough(&g,other));
+    for _ in 0..1800 { tick += 1; frame(&mut g,tick); }
+    assert!(items(&g,target).contains(&cargo));
+    assert_eq!(g.holder(d),Some(home));
+    assert_eq!(g.holder(item),Some(a));
+    build(&mut g,"EnergyGenerator6",[40.,2.,0.]);
+    crate::energy::update_all_energy_requesters(&mut g);
+    for _ in 0..1800 { tick += 1; frame(&mut g,tick); }
+    assert_eq!(g.holder(item),Some(b));
+    assert_eq!(g.holder(local),Some(dock));
+    crate::planets::switch_to_planet(&mut g,origin,0,0);
+    assert_eq!(g.planet_hash(),origin);
+    assert_eq!(drones_in_logistics(&g),1);
+    assert_eq!(g.holder(d),Some(home));
+    assert!(g.ext.logistics.tasks.is_empty());
+}
+
+#[test]
+fn loaded_save_reserves_once_and_never_discards_existing_cargo() {
+    for case in ["available", "full", "filled_later"] {
+        let Some((mut g, d, home, _, target, _)) = drone_control_loaded() else { return };
+        let cargo = items(&g, g.ext.logistics.drones[&d].inventory)[0];
+        if case == "full" { while !is_full(&g, target) { add(&mut g, "ice", target); } }
+        let mut g = crate::testkit::reload(&mut g);
+        g.rules.drones.keep_cargo = false;
+        crate::energy::update_all_energy_requesters(&mut g);
+        let tick = g.ext.logistics.last_tick;
+        frame(&mut g, tick + 1);
+        if case != "full" {
+            let uid = drone_task(&g, d).unwrap();
+            assert_eq!(task_state(&g, uid), Some(State::ToDemand));
+            assert_eq!(g.ext.logistics.tasks[&uid].wo, cargo);
+            assert_eq!(g.ext.logistics.entities[&target].waiting, 1);
+        }
+        if case == "filled_later" { while !is_full(&g, target) { add(&mut g, "ice", target); } }
+        for i in 2..=2400 { frame(&mut g, tick + i); }
+        assert_eq!(g.holder(d), Some(home));
+        assert!(g.wos.contains_key(&cargo));
+        if case == "available" {
+            assert_eq!(g.holder(cargo), Some(target));
+        } else {
+            assert!(!g.is_held(cargo) && g.wos[&cargo].is_placed());
+            assert_eq!(g.wos[&cargo].planet_hash(),g.planet_hash());
+        }
+        assert_eq!(g.ext.logistics.entities[&target].waiting, 0);
+        let g = crate::testkit::reload(&mut g);
+        assert!(g.wos.contains_key(&cargo));
+    }
 }

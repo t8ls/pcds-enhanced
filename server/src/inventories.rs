@@ -21,7 +21,7 @@ impl Game {
     // ---- Inventory (the model) ------------------------------------------------------------
 
     /// Inventory.GetIsAuthorized.
-    fn is_authorized(&self, inv: &Inventory, wo: i32) -> bool {
+    pub(crate) fn is_authorized(&self, inv: &Inventory, wo: i32) -> bool {
         let Some(group) = self.wos.get(&wo).map(|w| w.group) else { return false };
         if inv.is_equipment {
             let g = &self.data.groups[group];

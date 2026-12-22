@@ -49,6 +49,7 @@ pub fn control_status(game: &Game) -> ControlStatus {
 pub fn set_paused(game: &mut Game, paused: bool) {
     if game.ext.logistics.paused != paused || game.save.world["logisticsPaused"].as_bool() != Some(paused) {
         game.ext.logistics.paused = paused;
+        game.set_on(MANAGER, "_paused", enc::bool(paused));
         game.save.world["logisticsPaused"] = json!(paused);
         game.save_requested = true;
     }
@@ -71,7 +72,8 @@ fn refresh_signs(game: &mut Game) -> bool {
         let Some(mask) = command(&sign.text) else { continue };
         let closest = game.ext.logistics.stations.iter().filter(|(_, s)| s.planet == sign.planet_hash())
             .filter_map(|(id, _)| {
-                let distance = motion::distance_sq(sign.position, station_position(game, *id));
+                // A sign must physically touch its station, even in a remote underground room.
+                let distance = motion::distance_sq(sign.position, game.wos[id].position);
                 (distance <= SIGN_DISTANCE_SQ).then_some((*id, distance))
             }).min_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
         if let Some((station, _)) = closest {
@@ -85,7 +87,7 @@ fn refresh_signs(game: &mut Game) -> bool {
     changed
 }
 
-fn valid_home(game: &Game, drone: i32, station: i32) -> bool {
+pub(super) fn valid_home(game: &Game, drone: i32, station: i32) -> bool {
     game.ext.logistics.stations.get(&station).is_some_and(|s| {
         game.wos.get(&drone).is_some_and(|w| w.planet_hash() == s.planet && s.groups.contains(&w.group))
     })
@@ -117,6 +119,7 @@ fn associate_older_drones(game: &mut Game) {
 /// Rebuild skipped indexes after cold load or hot restore. Do not mutate serialized state:
 /// handoff verification must still compare the exact snapshot received from an older release.
 pub fn restore_controls(game: &mut Game) {
+    game.set_on(MANAGER, "_paused", enc::bool(game.ext.logistics.paused));
     let homes: HashMap<_, _> = game.save.world[HOME_KEY].as_object().into_iter().flatten().filter_map(|(d, s)| {
         let (drone, station) = (d.parse::<i32>().ok()?, i32::try_from(s.as_i64()?).ok()?);
         valid_home(game, drone, station).then_some((drone, station))

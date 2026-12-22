@@ -255,7 +255,7 @@ pub const MIN_WATCHDOG_SECONDS: u32 = 10;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub struct World {
-    /// The DLC planets (Humble, Toxicity) the operator states they own. The server is an anonymous
+    /// The DLC planets (Humble, Magnetaris, Toxicity) the operator states they own. The server is an anonymous
     /// Steam game server and cannot ask Steam about an account, so it asks the operator: a world
     /// is on a DLC planet, or travels to one, only if the planet is listed here. Empty: none.
     pub dlc_planets: Vec<String>,
@@ -267,7 +267,7 @@ pub struct World {
 
 /// Where this server's drones differ from the game's. The game's dispatch, its straight flights and
 /// its destroying of undelivered cargo are what the rules keep when off.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub struct Drones {
     /// Dispatch by distance and priority instead of the game's task order (logistics.rs).
@@ -276,6 +276,12 @@ pub struct Drones {
     pub avoid_obstacles: bool,
     /// What a drone carries when its delivery fails is dropped on the ground instead of destroyed.
     pub keep_cargo: bool,
+}
+
+impl Default for Drones {
+    fn default() -> Self {
+        Self { nearest_first: true, avoid_obstacles: false, keep_cargo: true }
+    }
 }
 
 /// What the save keeps of the people who have been in the world.
@@ -627,6 +633,22 @@ mod tests {
     use super::*;
     use crate::config::Type;
 
+    #[test]
+    fn drone_defaults_respect_explicit_opt_out_and_reset() {
+        let defaults = Drones { nearest_first: true, avoid_obstacles: false, keep_cargo: true };
+        assert_eq!(Rules::default().drones, defaults);
+        for text in ["{}", r#"{"drones":{}}"#] {
+            assert_eq!(Rules::parse(text).unwrap().drones, defaults);
+        }
+        let partial = Rules::parse(r#"{"drones":{"nearestFirst":false}}"#).unwrap();
+        assert!(!partial.drones.nearest_first && partial.drones.keep_cargo);
+        let off = partial.patched(&serde_json::json!({"drones":{"keepCargo":false}})).unwrap();
+        let saved = Rules::parse(&serde_json::to_string(&off).unwrap()).unwrap();
+        assert!(!saved.drones.nearest_first && !saved.drones.keep_cargo);
+        let reset = serde_json::json!({"drones":{"nearestFirst":null, "keepCargo":null}});
+        assert_eq!(saved.patched(&reset).unwrap().drones, defaults);
+    }
+
     /// A rule with a value that shows `tok3n` when it is set.
     fn with(k: &Knob) -> Rules {
         let v = match k.kind {
@@ -755,7 +777,7 @@ mod tests {
         let dlc = |names: Value| Rules::default().patched(&serde_json::json!({"world": {"dlcPlanets": names}})).and_then(|r| r.validate(&data));
         assert!(dlc(serde_json::json!(["Humble", "Toxicity"])).is_ok());
         let e = dlc(serde_json::json!(["Prime"])).unwrap_err();
-        assert!(e.contains("\"Prime\"") && e.contains("Humble, Toxicity"), "{e}");
+        assert!(e.contains("\"Prime\"") && e.contains(&dlc_planet_ids(&data).join(", ")), "{e}");
         assert!(dlc(serde_json::json!(["Humble", "Humble"])).unwrap_err().contains("twice"));
     }
 

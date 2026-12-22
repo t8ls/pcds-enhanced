@@ -293,10 +293,20 @@ impl std::ops::Index<&str> for Planets {
     }
 }
 
+#[derive(Clone, serde::Deserialize)]
+pub struct LinkedSpawn {
+    pub source: i32,
+    pub group: String,
+    pub position: [f32; 3],
+    pub rotation: [f32; 4],
+}
+
 /// The parts of scenes/<planet>.json the server reads.
 #[derive(Clone)]
 pub struct PlanetScene {
+    pub linked_spawns: Vec<LinkedSpawn>,
     pub water_volumes: Vec<doc::Doc>,
+    pub water_surfaces: Option<Vec<doc::Doc>>,
     pub ore_veins: Vec<doc::Doc>,
     /// ToxicArea components (Toxicity only; empty elsewhere).
     pub toxic_areas: Vec<doc::Doc>,
@@ -308,19 +318,22 @@ fn read_dump(text: &str) -> Result<PlanetScene, serde_json::Error> {
     #[derive(serde::Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct Dump {
+        #[serde(default)]
+        linked_spawns: Vec<LinkedSpawn>,
         water_volumes: Vec<doc::Doc>,
+        water_surfaces: Option<Vec<doc::Doc>>,
         ore_veins: Vec<doc::Doc>,
         #[serde(default)]
         toxic_areas: Vec<doc::Doc>,
         instance_scenes: HashMap<String, instances::generate::InstanceScene>,
     }
     let dump: Dump = serde_json::from_str(text)?;
-    Ok(PlanetScene { water_volumes: dump.water_volumes, ore_veins: dump.ore_veins, toxic_areas: dump.toxic_areas, instance_scenes: dump.instance_scenes.into_iter().map(|(k, v)| (k, Arc::new(v))).collect() })
+    Ok(PlanetScene { linked_spawns: dump.linked_spawns, water_surfaces: dump.water_surfaces, water_volumes: dump.water_volumes, ore_veins: dump.ore_veins, toxic_areas: dump.toxic_areas, instance_scenes: dump.instance_scenes.into_iter().map(|(k, v)| (k, Arc::new(v))).collect() })
 }
 
 /// scenes/<planet>.json: read and checked now, so that a broken file stops the start; kept as
 /// text (the parse is dropped).
-fn planet_scene(dir: &str, planet: &str, data: &GameData) -> Result<Dump, String> {
+fn planet_scene(dir: &str, planet: &str, data: &GameData, net: &NetData) -> Result<Dump, String> {
     let path = format!("{dir}/scenes/{planet}.json");
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
     let dump = read_dump(&text).map_err(|e| format!("{path}: {e}"))?;
@@ -337,6 +350,26 @@ fn planet_scene(dir: &str, planet: &str, data: &GameData) -> Result<Dump, String
     };
     if let Some(missing) = names.iter().find(|n| !dump.instance_scenes.contains_key(**n)) {
         return Err(format!("{path}: no world instance scene {missing}"));
+    }
+    if net.game_version == "2.210" && planet == "Magnetaris" && dump.linked_spawns.len() != 19 {
+        return Err(format!("{path}: expected 19 linkedSpawns for 2.210, refresh local tables with read-game"));
+    }
+    let mut ids = std::collections::HashSet::new();
+    for row in &dump.linked_spawns {
+        if row.source <= 0 || !model::is_from_scene(row.source) || !ids.insert(row.source)
+            || data.group_of_ref(&row.group).is_none()
+            || !row.position.iter().chain(&row.rotation).all(|n| n.is_finite())
+        {
+            return Err(format!("{path}: invalid linkedSpawns entry {}", row.source));
+        }
+    }
+    if let Some(rows) = &dump.water_surfaces {
+        if rows.is_empty() || rows.iter().any(|r| r["box"].is_null() || r["ignoreForEnergyDetection"].as_bool() != Some(true)) {
+            return Err(format!("{path}: invalid waterSurfaces"));
+        }
+        check_scene(rows, &[], &[], data).map_err(|e| format!("{path}: waterSurfaces: {e}"))?;
+    } else if net.game_version == "2.210" {
+        return Err(format!("{path}: missing waterSurfaces, refresh local tables"));
     }
     check_scene(&dump.water_volumes, &dump.ore_veins, &dump.toxic_areas, data).map_err(|e| format!("{path}: {e}"))?;
     Ok(Dump { text: Arc::from(&*util::compact_json(&text)), parsed: Default::default() })
@@ -358,7 +391,7 @@ fn try_scene_tables(dir: &str, net: &NetData, data: &GameData) -> Result<Scenes,
         if planet.steam_app_id != 0 && !std::path::Path::new(&format!("{dir}/scenes/{}.json", planet.id)).is_file() {
             continue;
         }
-        planets.insert(planet.id.clone(), planet_scene(dir, &planet.id, data)?);
+        planets.insert(planet.id.clone(), planet_scene(dir, &planet.id, data, net)?);
     }
     Ok(Scenes { wrecks: Arc::new(wrecks), planets: Planets(planets) })
 }

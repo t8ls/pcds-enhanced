@@ -473,7 +473,7 @@ mod tests {
         gauges(&mut g, 5.0);
         let v = toxic_value(&g, ann);
         assert!((v - 5.0).abs() < 0.01, "a gauge unit a second at full goo: {v}");
-        assert_eq!(var(&g, ann, "PlayerGaugesHandler", "_toxicMaxValue"), 30.0f32.to_le_bytes());
+        assert_eq!(var(&g, ann, "PlayerGaugesHandler", crate::gauges::gauge_name(&g, "_toxicMaxValue")), 30.0f32.to_le_bytes());
         // Half of the goo gone: half the pace.
         for id in 900_001..=900_005 {
             disable(&mut g, id);
@@ -490,7 +490,7 @@ mod tests {
         assert!((toxic_value(&g, ann) - (before + 4.0 * 0.5 * (1.0 - percent / 100.0))).abs() < 0.02, "{} after {before}", toxic_value(&g, ann));
         // The limit is the area's time.
         crate::gauges::values(&g, ann);
-        g.net.set(ann, "PlayerGaugesHandler", "_toxicValue", crate::net::enc::float(29.9));
+        g.net.set(ann, "PlayerGaugesHandler", crate::gauges::gauge_name(&g, "_toxicValue"), crate::net::enc::float(29.9));
         gauges(&mut g, 2.0);
         assert_eq!(toxic_value(&g, ann), 30.0);
         // Leaving the area: ten units a second off.
@@ -505,7 +505,7 @@ mod tests {
         let before = toxic_value(&g, ann);
         gauges(&mut g, 0.4);
         assert!(toxic_value(&g, ann) < before || before == 0.0);
-        assert_eq!(var(&g, ann, "PlayerGaugesHandler", "_toxicDecreaseValue"), 0.0f32.to_le_bytes());
+        assert_eq!(var(&g, ann, "PlayerGaugesHandler", crate::gauges::gauge_name(&g, "_toxicDecreaseValue")), 0.0f32.to_le_bytes());
     }
 
     /// Registrations count: the same area twice is two entries (one goes with each unregister),

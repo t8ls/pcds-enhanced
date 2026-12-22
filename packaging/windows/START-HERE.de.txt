@@ -1,6 +1,14 @@
 ﻿PCDS Enhanced | Native Windows-x64-Vorschau
 The Planet Crafter 2.210 • Steam-App 1284190 • Steam-Build 27444506
 
+Preview 8 · Vor dem Wechsel den Server stoppen und die Welt sichern.
+Spieldaten mit der neuen Version frisch einlesen lassen (Tabellenformat 8).
+Drohnen bevorzugen bei gleicher Priorität kurze Wege und legen Fracht
+bei gescheiterten Lieferungen ab. Gespeicherte Werte bleiben wirksam.
+Für die neuen Vorgaben in einer vorhandenen rules.json im Abschnitt
+"drones" die Werte "nearestFirst" und "keepCargo" auf true setzen.
+"avoidObstacles" bleibt optional und braucht eine Kollisionskarte.
+
 1. ZIP in einen beschreibbaren Ordner entpacken und PCDS-Launcher.exe öffnen.
    Windows x64, .NET Framework 4.8, Microsoft Visual C++ x64-Laufzeit und
    eine eigene passende Steam-Installation von The Planet Crafter.
@@ -14,8 +22,8 @@ The Planet Crafter 2.210 • Steam-App 1284190 • Steam-Build 27444506
 3. In „Übersicht“ auf „Starten“ klicken. Wenn die passende Steamworks-DLL
    lokal fehlt, ist ein einmaliger geprüfter Download nach Zustimmung
    möglich (ca. 5 MB, kein Login). „Nein“ öffnet die lokale Dateiauswahl.
-   Erstes Einlesen der Spieldaten kann einige Minuten dauern. Vorschau 7
-   erstellt einen neuen Tabellen-Cache (Format 7), auch beim Wechsel
+   Erstes Einlesen der Spieldaten kann einige Minuten dauern. Diese Version
+   erstellt einen neuen Tabellen-Cache (Format 8), auch beim Wechsel
    vom alten Paket. Der alte Cache bleibt erhalten.
 4. Zum Spielen den Joincode aus der Übersicht verwenden. Vor dem Schließen
    „Speichern und stoppen“ klicken und auf „Server beendet“ warten.

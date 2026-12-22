@@ -40,7 +40,26 @@ pub struct State {
 
 pub fn rpc(game: &mut Game, client: u64, name: &str, a: &Args) -> bool {
     match name {
-        "SceneInterpolationHandler.StartInterpolationServerRpc" => start(game, a.i(0), a.f(1), a.i(2)),
+        "SceneInterpolationHandler.StartInterpolationServerRpc" => {
+            if game.net.spec.hash(INITIAL_POSITION).is_some() {
+                if a.0.len() >= 4 {
+                    start(game, a.i(0), a.f(1), a.f(2), a.i(3));
+                }
+            } else {
+                start(game, a.i(0), a.f(1), 0.0, a.i(2));
+            }
+        }
+        "SceneInterpolationHandler.StopInterpolationServerRpc" => {
+            let wo = a.i(0);
+            if let Some(i) = game.ext.animals.interpolation.active.shift_remove(&wo) {
+                if let Some(w) = game.wos.get_mut(&wo) {
+                    let current = if w.growth == 0.0 { i.start_value } else { w.growth / 100.0 };
+                    w.setting = 0;
+                    w.growth = current * 100.0;
+                    game.net.rpc_scene(Target::All, "SceneInterpolationHandler.StopInterpolationClientRpc", &[json!(wo), json!(current)]);
+                }
+            }
+        }
         "SceneInterpolationHandler.RegisterInterpolatorServerRpc" => {
             let (wo, speed) = (a.i(0), a.f(1));
             if let Some(i) = game.ext.animals.interpolation.active.get(&wo) {
@@ -49,7 +68,7 @@ pub fn rpc(game: &mut Game, client: u64, name: &str, a: &Args) -> bool {
                 return true;
             }
             match game.wos.get(&wo).map(|w| (w.setting, w.growth)) {
-                Some((setting, _)) if setting != 0 => start(game, wo, speed, setting),
+                Some((setting, _)) if setting != 0 => start(game, wo, speed, a.f(2), setting),
                 Some((_, growth)) if growth != 0.0 && game.net.spec.hash(INITIAL_POSITION).is_some() => {
                     game.net.rpc_scene(Target::Only(client), INITIAL_POSITION, &[json!(wo), json!(saved_position(growth)), json!(1)]);
                 }
@@ -62,7 +81,7 @@ pub fn rpc(game: &mut Game, client: u64, name: &str, a: &Args) -> bool {
         "SceneInterpolationHandler.CheckInterpolatorActiveServerRpc" => {
             let wo = a.i(0);
             if let Some(setting) = game.wos.get(&wo).map(|w| w.setting).filter(|s| *s != 0) {
-                start(game, wo, a.f(1), setting);
+                start(game, wo, a.f(1), 0.0, setting);
             }
         }
         _ => return false,
@@ -70,32 +89,36 @@ pub fn rpc(game: &mut Game, client: u64, name: &str, a: &Args) -> bool {
     true
 }
 
-/// StartInterpolationServerRpc: a running move only speeds up; otherwise a move starts if it
-/// leaves its end (up from 0, down from above 0).
-fn start(game: &mut Game, wo: i32, speed: f32, direction: i32) {
+/// Modern calls carry an initial normalized position before the signed direction.
+fn start(game: &mut Game, wo: i32, speed: f32, initial: f32, direction: i32) {
+    if !initial.is_finite() || !(-1..=1).contains(&direction) { return; }
     // Scene world objects have positive ids below the players'; 0 would make a fresh one.
-    if wo <= 0 || !crate::model::is_from_scene(wo) || speed.is_nan() || speed < MIN_SPEED {
+    if wo <= 0 || !crate::model::is_from_scene(wo) || !speed.is_finite() || speed < MIN_SPEED {
         return;
     }
+    let modern = game.net.spec.hash(INITIAL_POSITION).is_some();
+    let mut direction = direction;
     if let Some(i) = game.ext.animals.interpolation.active.get_mut(&wo) {
-        if speed > i.speed {
-            i.speed = speed;
+        if modern && direction == 0 { direction = -i.direction; }
+        if !modern || i.direction == direction {
+            if speed > i.speed { i.speed = speed; }
+            return;
         }
-        return;
-    }
-    if game.ext.animals.interpolation.active.len() >= MAX_ACTIVE {
+    } else if game.ext.animals.interpolation.active.len() >= MAX_ACTIVE {
         return;
     }
     if !game.wos.contains_key(&wo) {
         let Some(group) = game.data.singletons["SceneInterpolationHandler"]["_interpolationGroup"].as_str().and_then(|r| game.data.group_of_ref(r)) else { return };
         game.create_world_object(group, wo, true);
     }
-    let current = game.wos[&wo].growth / 100.0;
-    let mut direction = direction;
+    let growth = game.wos[&wo].growth;
+    let current = if !modern { growth / 100.0 }
+        else if growth == 0.0 { initial.clamp(0.0, 1.0) }
+        else { saved_position(growth).clamp(0.0, 1.0) };
     if direction == 0 {
         direction = if current > EPSILON { -1 } else { 1 };
     }
-    if (direction < 0 && current < EPSILON) || (direction > 0 && current > EPSILON) {
+    if (direction < 0 && current < EPSILON) || (direction > 0 && current > (if modern { 1.0 - EPSILON } else { EPSILON })) {
         return;
     }
     let time = game.time;
@@ -133,6 +156,29 @@ mod tests {
 
     const ELEVATOR: i32 = 101_700_000;
 
+    fn send_start(g: &mut Game, client: u64, id: i32, speed: f32, direction: i32) {
+        let mut args = vec![json!(id), json!(speed)];
+        if g.net.spec.hash(INITIAL_POSITION).is_some() { args.push(json!(0.0)); }
+        args.push(json!(direction));
+        send_scene(g, client, "SceneInterpolationHandler.StartInterpolationServerRpc", &args);
+    }
+
+    #[test]
+    fn intermediate_start_and_stop_preserve_position() {
+        let Some((mut g, _)) = world() else { return };
+        if g.net.spec.hash(INITIAL_POSITION).is_none() { return; }
+        let id = 107_705_824;
+        send_scene(&mut g, 1, "SceneInterpolationHandler.StartInterpolationServerRpc",
+            &[json!(id), json!(0.25), json!(0.5), json!(-1)]);
+        let i = &g.ext.animals.interpolation.active[&id];
+        assert_eq!((i.start_value, i.direction), (0.5, -1));
+        step(&mut g, 1.0);
+        send_scene(&mut g, 1, "SceneInterpolationHandler.StopInterpolationServerRpc", &[json!(id)]);
+        assert_eq!((g.wos[&id].growth, g.wos[&id].setting), (25.0, 0));
+        assert!(!g.ext.animals.interpolation.active.contains_key(&id));
+        assert_eq!(one(&g, "SceneInterpolationHandler.StopInterpolationClientRpc"), vec![json!(id), json!(0.25)]);
+    }
+
     fn step(g: &mut Game, seconds: f32) {
         g.time += seconds;
         frame(g);
@@ -152,7 +198,7 @@ mod tests {
             return;
         }
         let id = 107_705_824;
-        start(&mut g, id, 0.02, 1);
+        start(&mut g, id, 0.02, 0.0, 1);
         g.ext.animals.interpolation.active.shift_remove(&id);
         g.wos.get_mut(&id).unwrap().setting = 0;
         g.wos.get_mut(&id).unwrap().growth = 100.0;
@@ -171,12 +217,12 @@ mod tests {
     fn scene_interpolators_move_for_everyone_and_late_joiners_catch_up() {
         let Some((mut g, _)) = world() else { return };
         g.time = crate::clock::GameTime::at(10.0);
-        send_scene(&mut g, 1, "SceneInterpolationHandler.StartInterpolationServerRpc", &[json!(ELEVATOR), json!(0.25), json!(0)]);
+        send_start(&mut g, 1, ELEVATOR, 0.25, 0);
         let start = sent(&g, "SceneInterpolationHandler.StartInterpolationClientRpc");
         assert_eq!(start.into_iter().map(|s| (s.to, s.args)).collect::<Vec<_>>(), vec![(Target::All, vec![json!(ELEVATOR), json!(0.0), json!(0.25), json!(1), json!(10.0)])], "at 0: up");
         // Faster asked while running: the speed goes up, nothing else.
-        send_scene(&mut g, 1, "SceneInterpolationHandler.StartInterpolationServerRpc", &[json!(ELEVATOR), json!(0.5), json!(1)]);
-        send_scene(&mut g, 1, "SceneInterpolationHandler.StartInterpolationServerRpc", &[json!(ELEVATOR), json!(0.1), json!(1)]);
+        send_start(&mut g, 1, ELEVATOR, 0.5, 1);
+        send_start(&mut g, 1, ELEVATOR, 0.1, 1);
         assert_eq!(g.ext.animals.interpolation.active[&ELEVATOR].speed, 0.5);
         step(&mut g, 1.0);
         assert_eq!(g.wos[&ELEVATOR].growth, 50.0);
@@ -199,9 +245,9 @@ mod tests {
             assert_eq!(one(&g, LEGACY_END), vec![json!(ELEVATOR)]);
         }
         // Up again from the top: no move; down (direction 0 above 0) it goes.
-        send_scene(&mut g, 3, "SceneInterpolationHandler.StartInterpolationServerRpc", &[json!(ELEVATOR), json!(0.5), json!(1)]);
+        send_start(&mut g, 3, ELEVATOR, 0.5, 1);
         assert!(g.ext.animals.interpolation.active.is_empty());
-        send_scene(&mut g, 3, "SceneInterpolationHandler.StartInterpolationServerRpc", &[json!(ELEVATOR), json!(0.5), json!(0)]);
+        send_start(&mut g, 3, ELEVATOR, 0.5, 0);
         assert_eq!(g.ext.animals.interpolation.active[&ELEVATOR].direction, -1);
     }
 
@@ -211,12 +257,12 @@ mod tests {
     fn a_client_cannot_start_moves_without_end() {
         let Some((mut g, _)) = world() else { return };
         for (id, speed) in [(200_000_000, 0.5), (i32::MAX, 0.5), (ELEVATOR, 0.0), (ELEVATOR, 1e-30), (ELEVATOR, -1.0)] {
-            send_scene(&mut g, 1, "SceneInterpolationHandler.StartInterpolationServerRpc", &[json!(id), json!(speed), json!(1)]);
+            send_start(&mut g, 1, id, speed, 1);
         }
         assert!(g.ext.animals.interpolation.active.is_empty(), "no scene id, no speed, no move");
         let before = g.wos.len();
         for i in 0..MAX_ACTIVE as i32 + 100 {
-            send_scene(&mut g, 1, "SceneInterpolationHandler.StartInterpolationServerRpc", &[json!(101_000_000 + i), json!(0.0002), json!(1)]);
+            send_start(&mut g, 1, 101_000_000 + i, 0.0002, 1);
             if i % 16 == 15 {
                 g.time += 0.2;
                 g.tick();
@@ -229,7 +275,7 @@ mod tests {
         assert_eq!(g.ext.animals.interpolation.active.len(), MAX_ACTIVE);
         assert_eq!(g.wos.len(), before + MAX_ACTIVE);
         // The ones running can still be sped up.
-        send_scene(&mut g, 1, "SceneInterpolationHandler.StartInterpolationServerRpc", &[json!(101_000_000), json!(0.5), json!(1)]);
+        send_start(&mut g, 1, 101_000_000, 0.5, 1);
         g.time += 0.2;
         g.tick();
         assert_eq!(g.ext.animals.interpolation.active[&101_000_000].speed, 0.5);
@@ -243,7 +289,7 @@ mod tests {
         let Some((mut g, _)) = world() else { return };
         g.create_world_object(g.data.singletons["SceneInterpolationHandler"]["_interpolationGroup"].as_str().and_then(|r| g.data.group_of_ref(r)).unwrap(), ELEVATOR, true);
         g.wos.get_mut(&ELEVATOR).unwrap().growth = 100.0;
-        send_scene(&mut g, 1, "SceneInterpolationHandler.StartInterpolationServerRpc", &[json!(ELEVATOR), json!(0.25), json!(-1)]);
+        send_start(&mut g, 1, ELEVATOR, 0.25, -1);
         step(&mut g, 2.0);
         let mut g = reload(&mut g);
         join(&mut g, 1, "Ann");
@@ -252,15 +298,21 @@ mod tests {
         g.net.out.clear();
         send_scene(&mut g, 1, "SceneInterpolationHandler.CheckInterpolatorActiveServerRpc", &[json!(ELEVATOR), json!(0.25)]);
         assert_eq!(one(&g, "SceneInterpolationHandler.StartInterpolationClientRpc")[1..4], [json!(0.5), json!(0.25), json!(-1)], "on down from where it stopped");
-        // Up from half-way: the game's rule refuses it.
+        // 2.210 allows resuming upwards from a partial position. Legacy builds refuse it.
         g.ext.animals.interpolation.active.clear();
         g.wos.get_mut(&ELEVATOR).unwrap().setting = 1;
         g.net.out.clear();
         send_scene(&mut g, 1, "SceneInterpolationHandler.CheckInterpolatorActiveServerRpc", &[json!(ELEVATOR), json!(0.25)]);
         send_scene(&mut g, 1, "SceneInterpolationHandler.RegisterInterpolatorServerRpc", &[json!(ELEVATOR), json!(0.25)]);
+        if g.net.spec.hash(INITIAL_POSITION).is_some() {
+            let i = &g.ext.animals.interpolation.active[&ELEVATOR];
+            assert_eq!((i.start_value, i.direction), (0.5, 1));
+            assert_eq!(sent(&g, "SceneInterpolationHandler.StartInterpolationClientRpc").len(), 2);
+            g.net.out.clear();
+        }
         // Nothing to check, or no world object id: nothing.
         send_scene(&mut g, 1, "SceneInterpolationHandler.CheckInterpolatorActiveServerRpc", &[json!(ELEVATOR + 1), json!(0.25)]);
-        send_scene(&mut g, 1, "SceneInterpolationHandler.StartInterpolationServerRpc", &[json!(0), json!(0.25), json!(1)]);
+        send_start(&mut g, 1, 0, 0.25, 1);
         assert!(g.net.out.is_empty());
     }
 }

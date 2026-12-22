@@ -68,6 +68,34 @@ pub fn ownership_unstated(game: &Game, rules: &crate::rules::Rules) -> Option<St
     })
 }
 
+// The travel window can select separate progression before the first visit. This
+// flag never grants access, creates units, or makes an unavailable DLC selectable.
+const SPECIFIC: &str = "_planetsSpecificUnlocks";
+
+fn specific_index(game: &Game, hash: i32) -> Option<usize> {
+    let (obj, _) = game.net.find_class("PlanetUnlocker")?;
+    let crate::net::VarValue::List(items) = game.net.get(obj, "PlanetUnlocker", SPECIFIC)? else { return None };
+    let value = enc::int(hash);
+    items.iter().position(|v| *v == value)
+}
+
+pub(crate) fn specific_unlocks(game: &Game, hash: i32) -> bool {
+    specific_index(game, hash).is_some()
+}
+
+fn set_specific_unlocks(game: &mut Game, hash: i32, enabled: bool) {
+    use crate::net::ListEvent;
+    let Some(i) = game.net_data.planets.iter().position(|p| stable_hash(&p.id) == hash) else { return };
+    if !crate::scene::available_planets(game).contains(&i) || ground_missing(game, i).is_some() { return; }
+    let event = match (specific_index(game, hash), enabled) {
+        (None, true) => ListEvent::Add(enc::int(hash)),
+        (Some(at), false) => ListEvent::RemoveAt(at as i32),
+        _ => return,
+    };
+    game.list_events_on("PlanetUnlocker", SPECIFIC, vec![event]);
+    game.save_requested = true;
+}
+
 /// PlanetUnlocker.GetIsPlanetUnlocked: unlocked planets are the ones with terraformation units.
 pub fn is_unlocked(game: &Game, planet_hash: i32) -> bool {
     game.units.planet(planet_hash).is_some()
@@ -158,9 +186,13 @@ pub fn switch_to_planet(game: &mut Game, planet_hash: i32, rocket_wo: i32, spawn
             (position, rotation) = landing_transform(game, w);
         }
     }
-    let Some(pod_group) = interplanetary_pod(game) else { return };
+    let standard = interplanetary_pod(game);
+    let crafting = singleton_group(game, "PlanetNetworkLoader", "_interplanetaryPodSpecificUnlocksGroup");
+    let Some(pod_group) = (if specific_unlocks(game, planet_hash) { crafting.or(standard) } else { standard }) else { return };
     // The pod left at the last arrival: its content drops at the new arrival, then it goes.
-    if let Some(pod) = game.first_world_object_of_group(pod_group, planet_hash) {
+    // A changed selection must not strand the other pod or its cargo.
+    for group in [standard, crafting].into_iter().flatten() {
+        let Some(pod) = game.first_world_object_of_group(group, planet_hash) else { continue };
         let inventory = game.wos[&pod].linked_inventory;
         let items = game.inventories.get(&inventory).map(|i| i.items.clone()).unwrap_or_default();
         for wo in items.iter().rev() {
@@ -228,8 +260,15 @@ pub fn tick(game: &mut Game) {
     crate::instances::tick(game);
 }
 
-pub fn rpc(game: &mut Game, client: u64, object: u64, _behaviour: u16, name: &str, a: &Args) -> bool {
+pub fn rpc(game: &mut Game, client: u64, object: u64, behaviour: u16, name: &str, a: &Args) -> bool {
     match name {
+        "PlanetUnlocker.SetPlanetSpecificUnlocksServerRpc" => {
+            if game.net.find_class("PlanetUnlocker") == Some((object, behaviour))
+                && game.clients.get(&client).is_some_and(|c| c.ready.is_some())
+            {
+                set_specific_unlocks(game, a.i(0), a.b(1));
+            }
+        }
         "PlanetNetworkLoader.SwitchToPlanetServerRpc" => switch_to_planet(game, a.i(0), a.i(1), a.i(2)),
         _ => return crate::instances::rpc(game, client, object, name, a) || crate::toxic::rpc(game, client, name, a),
     }
@@ -274,6 +313,59 @@ pub mod tests {
             r.packed_u16()?;
             Some(game.net.spec.get(r.packed_u32()?)?.name.clone())
         }).collect()
+    }
+
+    #[test]
+    fn specific_unlocks_round_trip_and_never_grant_planet_access() {
+        use crate::testkit::*;
+        let Some((mut g, _)) = world() else { return };
+        let name = "PlanetUnlocker.SetPlanetSpecificUnlocksServerRpc";
+        if g.net.spec.hash(name).is_none() { assert_ne!(g.net_data.game_version, "2.210"); return; }
+        let current = g.planet_hash();
+        let other = stable_hash(if g.planet_id() == "Selenea" { "Prime" } else { "Selenea" });
+        let unlocker = g.net.find_class("PlanetUnlocker").unwrap().0;
+        let planets = g.units.planets.len();
+        g.rules.world.dlc_planets.clear();
+        for unavailable in [stable_hash("Magnetaris"), stable_hash("Unknown")] {
+            send_scene(&mut g, 1, name, &[json!(unavailable), json!(true)]);
+            assert!(!specific_unlocks(&g, unavailable));
+        }
+        g.rules.world.dlc_planets = vec!["Humble".into(), "Toxicity".into(), "Magnetaris".into()];
+        for h in [current, other, current] {
+            send_scene(&mut g, 1, name, &[json!(h), json!(true)]);
+        }
+        assert_eq!(list(&g, unlocker, "PlanetUnlocker", SPECIFIC), [enc::int(current), enc::int(other)]);
+        assert_eq!(g.units.planets.len(), planets);
+        assert!(sent(&g, "PlanetUnlocker.UnlockPlanetClientRpc").is_empty());
+        send_scene(&mut g, 1, name, &[json!(other), json!(false)]);
+        assert_eq!(list(&g, unlocker, "PlanetUnlocker", SPECIFIC), [enc::int(current)]);
+        let mut back = reload(&mut g);
+        join(&mut back, 7, "Late");
+        assert!(specific_unlocks(&back, current));
+        assert!(!specific_unlocks(&back, other));
+        back.rules.world.dlc_planets = vec!["Humble".into(), "Toxicity".into(), "Magnetaris".into()];
+        send_scene(&mut back, 7, name, &[json!(current), json!(false)]);
+        assert!(!specific_unlocks(&reload(&mut back), current));
+    }
+
+    #[test]
+    fn first_visit_with_specific_unlocks_uses_crafting_pod() {
+        use crate::testkit::*;
+        let Some(mut g) = game() else { return };
+        let rpc = "PlanetUnlocker.SetPlanetSpecificUnlocksServerRpc";
+        if g.net.spec.hash(rpc).is_none() { assert_ne!(g.net_data.game_version, "2.210"); return; }
+        join(&mut g, 1, "Ann");
+        let target = stable_hash(if g.planet_id() == "Selenea" { "Skeo" } else { "Selenea" });
+        assert!(!is_unlocked(&g, target));
+        send_scene(&mut g, 1, rpc, &[json!(target), json!(true)]);
+        assert!(!is_unlocked(&g, target));
+        send_scene(&mut g, 1, "PlanetNetworkLoader.SwitchToPlanetServerRpc", &[json!(target), json!(205000000), json!(0)]);
+        let group = singleton_group(&g, "PlanetNetworkLoader", "_interplanetaryPodSpecificUnlocksGroup").unwrap();
+        let pod = g.first_world_object_of_group(group, target).unwrap();
+        assert!(g.inventories[&g.wos[&pod].linked_inventory].items.contains(&205000001));
+        let back = reload(&mut g);
+        assert!(specific_unlocks(&back, target));
+        assert_eq!(back.planet_hash(), target);
     }
 
     #[test]
@@ -373,7 +465,39 @@ pub mod tests {
 
 
     #[test]
-    #[ignore = "release gate: requires a fresh 2.210 format-7 export from an owned game"]
+    #[ignore = "requires a fresh 2.210 format-8 export from an owned game"]
+    fn fresh_2210_prime_grassland_slope_and_algae() {
+        let (net, data, spec, scenes) = crate::game::test_tables().expect("fresh 2.210 game tables required");
+        let save = crate::newworld::new_save(&net, &data, "Prime water QA",
+            &crate::newworld::Options { planet: Some("Prime".into()), start: "Standard".into(), seed: Some(221006), set: Vec::new() },
+            &mut crate::game::Rng::seeded()).unwrap();
+        let mut game = crate::game::Game::new(net, data, spec, save, scenes);
+        let planet = game.planet_hash();
+        // Grassland (16) is tilted and its parent moves along all three axes.
+        let ray = [2266.539, 93.45658, 893.001];
+        for (total, y) in [(3e6, 76.17814), (26.5e6, 82.31736), (50e6, 88.45658), (13.28e9, 88.45658)] {
+            for u in &mut game.units.planet_mut(planet).unwrap().units {
+                if u.kind == crate::units::Kind::Terraformation { u.total = total; }
+            }
+            let hit = crate::water::surface_below(&mut game, ray, 50.0).unwrap();
+            assert!((hit - y).abs() < 0.01, "Ti {total}: {hit} vs {y}");
+        }
+        let build = crate::machines::tests::build;
+        let t2 = build(&mut game, "AlgaeGenerator2", [ray[0], 88.45658, ray[2]]);
+        let dry = build(&mut game, "AlgaeGenerator2", [ray[0], 188.45658, ray[2]]);
+        crate::machines::tick(&mut game);
+        assert!(game.inventories[&game.wos[&dry].secondary_inventories[0]].items.is_empty());
+        let ids = game.inventories[&game.wos[&t2].secondary_inventories[0]].items.clone();
+        assert_eq!(ids.len(), 15);
+        for id in ids {
+            let [x, y, z] = game.wos[&id].position;
+            let surface = crate::water::surface_below(&mut game, [x, ray[1], z], 50.0).unwrap();
+            assert!((surface - y - 0.1).abs() < 0.01);
+        }
+    }
+
+    #[test]
+    #[ignore = "release gate: requires a fresh 2.210 format-8 export from an owned game"]
     fn fresh_2210_world_finds_humble_water_and_grows_both_algae_tiers() {
         let (net, data, spec, scenes) = crate::game::test_tables().expect("fresh 2.210 game tables required");
         assert_eq!(net.game_version, "2.210");
@@ -397,12 +521,23 @@ pub mod tests {
                 _ => panic!("Ti {total}: hit={hit:?} vs {expected:?}"),
             }
         }
+        // A generator loaded before the surface appears must recover in place.
+        let build = crate::machines::tests::build;
+        let waiting = build(&mut game, "AlgaeGenerator2", [1405.644, 271.5541, 460.3202]);
+        let second = game.wos[&waiting].secondary_inventories[0];
         // CrystalFields (1): the user's second T2 is on a different dynamic surface.
         let shallow_ray = [1405.644, 279.9541, 460.3202];
         for (total, expected) in [(0.19e9, None), (0.20e9, Some(271.5541)),
             (0.45e9, Some(273.2541)), (0.70e9, Some(274.9541)), (2.1e9, Some(274.9541))] {
             for u in &mut game.units.planet_mut(planet).unwrap().units {
                 if u.kind == crate::units::Kind::Terraformation { u.total = total; }
+            }
+            if total <= 0.20e9 {
+                for _ in 0..18 {
+                    game.time += 1.0;
+                    crate::machines::tick(&mut game);
+                }
+                assert_eq!(game.inventories[&second].items.len(), if expected.is_some() { 15 } else { 0 });
             }
             let hit = crate::water::surface_below(&mut game, shallow_ray, 50.0);
             match (hit, expected) {
@@ -411,7 +546,6 @@ pub mod tests {
                 _ => panic!("shallow Ti {total}: hit={hit:?} vs {expected:?}"),
             }
         }
-        let build = crate::machines::tests::build;
         let t1 = build(&mut game, "AlgaeGenerator1", [485.0, 222.2642, 1165.0]);
         let t2 = build(&mut game, "AlgaeGenerator2", [478.2061, 222.2642, 1159.504]);
         let dry = build(&mut game, "AlgaeGenerator2", [478.0, 222.2642, 100.0]);

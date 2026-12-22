@@ -46,7 +46,7 @@ struct Pending {
     due: Instant,
 }
 
-fn enabled() -> bool {
+pub(super) fn enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED.get_or_init(|| crate::config::dev("water-follow").is_some())
 }
@@ -58,9 +58,7 @@ fn active_device(game: &Game, wo: i32) -> bool {
 fn eligible_replica(game: &Game, wo: i32) -> Option<&NetObj> {
     let w = game.wos.get(&wo)?;
     let o = game.net.objects.get(&w.net?)?;
-    if o.scene || o.parent.is_some() || o.wo != Some(wo) || !is_active(game, wo)
-        || o.behaviour("NetworkTransform").is_some() || o.behaviour("ClientNetworkTransform").is_some()
-    {
+    if o.scene || o.parent.is_some() || o.wo != Some(wo) || !is_active(game, wo) {
         return None;
     }
     let linked_algae = game.data.groups[w.group].id == "Algae1Seed"
@@ -68,7 +66,22 @@ fn eligible_replica(game: &Game, wo: i32) -> Option<&NetObj> {
             active_device(game, parent) && game.wos.get(&parent).is_some_and(|p|
                 matches!(game.data.groups[p.group].id.as_str(), "AlgaeGenerator1" | "AlgaeGenerator2"))
         });
-    (active_device(game, wo) || linked_algae).then_some(o)
+    // A linked crop uses the generic item prefab. While held by the grower
+    // it has no live physics stream, even if the prefab has a transform.
+    if linked_algae && o.owner == 0 && game.is_held(wo) { return Some(o); }
+    (active_device(game, wo) && o.behaviour("NetworkTransform").is_none()
+        && o.behaviour("ClientNetworkTransform").is_none()).then_some(o)
+}
+
+/// Capture the old display position before the authoritative machine update moves
+/// a newly spawned device or crop. Existing client baselines must retain their age.
+pub(super) fn before_move(game: &mut Game, wo: i32) {
+    if !enabled() { return; }
+    let Some(o) = eligible_replica(game, wo) else { return };
+    let (net, y) = (o.id, o.position[1]);
+    for c in game.clients.values().filter(|c| c.approved && c.ready.is_some()) {
+        game.ext.machines.water_follow.presented.entry((c.id, net)).or_insert(DisplayState::new(y));
+    }
 }
 
 pub(crate) fn joined(game: &mut Game, client: u64) {
@@ -99,7 +112,7 @@ pub(crate) fn tick(game: &mut Game) {
     let devices: Vec<_> = game.ext.machines.list.keys().filter(|&&id| active_device(game,id)).copied().collect();
     let mut objects = devices.clone();
     for wo in devices {
-        for (crop, pos) in growers::floating_crop_positions(game, wo) {
+        for (crop, pos) in growers::floating_crop_positions(game, wo, 0.0) {
             let w = &game.wos[&crop];
             let dy = pos[1] - w.position[1];
             if let Some(o) = eligible_replica(game, crop) {
