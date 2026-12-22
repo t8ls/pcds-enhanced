@@ -658,6 +658,17 @@ impl Game {
                 }
                 self.net.rpc_scene(me, "WorldObjectsHandler.GetGeneticsDetailsClientRpc", &[json!(ok), json!(types), json!(values)]);
             }
+            "WorldObjectsHandler.SetSceneWorldObjectLinkedWoServerRpc" => {
+                if self.clients.get(&client).is_some_and(|c| c.ready.is_some()) {
+                    self.set_scene_link(a.i(0), a.i(1), a.i(2));
+                }
+            }
+            "WorldObjectsHandler.UpdateSceneWorldObjectLinkedWoServerRpc" => {
+                // CheckInventory runs on sector load, including before PlayerReady.
+                if self.clients.get(&client).is_some_and(|c| c.approved) {
+                    self.update_scene_link(a.i(0), a.v3(1), a.q(2));
+                }
+            }
             "WorldObjectsHandler.SetSceneWorldObjectGrowthServerRpc" => {
                 let (id, hash, count) = (a.i(0), a.i(1), a.0.get(2).cloned().unwrap_or(json!([0, 0])));
                 let count = [count[0].as_i64().unwrap_or(0) as i32, count[1].as_i64().unwrap_or(0) as i32];
@@ -674,6 +685,67 @@ impl Game {
             _ => return false,
         }
         true
+    }
+
+    /// InventorySpawnNetworkObjectIfFull uses a scene ID as a saved reference to
+    /// a separate, instantiated device. Other linked_wo fields (e.g. ore veins)
+    /// must never become handles for moving arbitrary world objects.
+    fn linked_spawn(&self, source: i32) -> Option<(&crate::LinkedSpawn, usize)> {
+        let scene = self.scenes.planets.get(self.planet_id())?;
+        let row = scene.linked_spawns.iter().find(|row| row.source == source)?;
+        let group = self.data.group_of_ref(&row.group)?;
+        Some((row, group))
+    }
+
+    fn linked_device(&self, id: i32, group: usize) -> Option<u64> {
+        let w = self.wos.get(&id)?;
+        if is_from_scene(id) || w.group != group || w.planet_hash() != self.planet_hash() { return None; }
+        let net = w.net?;
+        (self.net.objects.get(&net)?.wo == Some(id)).then_some(net)
+    }
+
+    fn set_scene_link(&mut self, source: i32, hash: i32, id: i32) {
+        let Some((row, group)) = self.linked_spawn(source) else { return };
+        if self.data.groups[group].hash != hash || self.linked_device(id, group).is_none()
+            || dist2(self.wos[&id].position, row.position) > 1.0
+        {
+            return;
+        }
+        if let Some(old) = self.wos.get(&source) {
+            if old.group != group || old.net.is_some() || old.is_placed() { return; }
+            if old.linked_wo != 0 && old.linked_wo != id && self.wos.contains_key(&old.linked_wo) { return; }
+            if old.linked_wo == id && !old.dont_save { return; }
+        } else {
+            self.create_world_object(group, source, true);
+        }
+        self.wos.get_mut(&source).unwrap().linked_wo = id;
+        self.set_save_state(source, true);
+        self.save_requested = true;
+    }
+
+    fn update_scene_link(&mut self, source: i32, position: [f32; 3], rotation: [f32; 4]) {
+        let Some((row, group)) = self.linked_spawn(source) else { return };
+        let Some(marker) = self.wos.get(&source) else { return };
+        if marker.group != group || marker.net.is_some() || marker.is_placed() { return; }
+        let id = marker.linked_wo;
+        let Some(net) = self.linked_device(id, group) else { return };
+        // Account for Unity float rounding and the two equivalent quaternion signs.
+        let dot = rotation.iter().zip(row.rotation).map(|(x, y)| x*y).sum::<f32>();
+        let norm = rotation.iter().map(|x| x*x).sum::<f32>();
+        if !position.iter().chain(&rotation).all(|n| n.is_finite())
+            || dist2(position, row.position) > 1.0 || (norm - 1.0).abs() > 0.001 || dot.abs() < 0.999
+        {
+            return;
+        }
+        let w = self.wos.get_mut(&id).unwrap();
+        if w.position != position || w.rotation != rotation {
+            w.position = position;
+            w.rotation = rotation;
+            self.save_requested = true;
+        }
+        self.net.move_object(net, position, Some(rotation));
+        self.net.rpc_scene(Target::All, "WorldObjectsHandler.UpdateSceneWorldObjectLinkedWoClientRpc",
+            &[json!(net), json!(position), json!(rotation)]);
     }
 
     fn set_scene_growth(&mut self, id: i32, hash: i32, count: [i32; 2]) {
@@ -710,6 +782,98 @@ mod tests {
     const POD: i32 = 208217122;
     /// A scene object's id (below the player-made ids) that the save does not hold.
     const SCENE: i32 = 101_234_567;
+
+    #[test]
+    fn linked_scene_spawns_respect_the_active_planet() {
+        let Some((mut g, _)) = world() else { return };
+        let set = "WorldObjectsHandler.SetSceneWorldObjectLinkedWoServerRpc";
+        let update = "WorldObjectsHandler.UpdateSceneWorldObjectLinkedWoServerRpc";
+        let reply = "WorldObjectsHandler.UpdateSceneWorldObjectLinkedWoClientRpc";
+        if g.net.spec.hash(set).is_none() { assert_ne!(g.net_data.game_version, "2.210"); return; }
+        let Some(scene) = g.scenes.planets.get("Magnetaris") else { return };
+        let Some(row) = scene.linked_spawns.first().cloned() else { return };
+        let group = g.data.group_of_ref(&row.group).unwrap();
+        let hash = g.data.groups[group].hash;
+        let (id, _) = g.create_and_instantiate(group, row.position, row.rotation, false, true, false);
+        let source = row.source;
+        let local = g.planet_id() == "Magnetaris";
+        let args = [json!(source), json!(hash), json!(id)];
+        let pose = [json!(source), json!(row.position), json!(row.rotation)];
+        send_scene(&mut g, 1, update, &pose);
+        assert!(sent(&g, reply).is_empty());
+        send_scene(&mut g, 1, set, &[json!(source), json!(hash.wrapping_add(1)), json!(id)]);
+        send_scene(&mut g, 1, set, &[json!(source), json!(hash), json!(source)]);
+        assert!(!g.wos.contains_key(&source));
+        send_scene(&mut g, 1, set, &args);
+        send_scene(&mut g, 1, update, &pose);
+        assert_eq!(g.wos.contains_key(&source), local);
+        assert_eq!(sent(&g, reply).len(), usize::from(local));
+    }
+
+    #[test]
+    #[ignore = "requires 2.210 scene tables with InventorySpawnNetworkObjectIfFull"]
+    fn all_linked_spawns_survive_save_and_reject_invalid_updates() {
+        let (mut g, _) = world().unwrap();
+        g.rules.world.dlc_planets = vec!["Magnetaris".into()];
+        let planet = crate::data::stable_hash("Magnetaris");
+        crate::planets::switch_to_planet(&mut g, planet, 0, 0);
+        assert_eq!(g.planet_hash(), planet);
+        let rows = g.scenes.planets["Magnetaris"].linked_spawns.clone();
+        assert_eq!(rows.len(), 19);
+        let set = "WorldObjectsHandler.SetSceneWorldObjectLinkedWoServerRpc";
+        let update = "WorldObjectsHandler.UpdateSceneWorldObjectLinkedWoServerRpc";
+        let reply = "WorldObjectsHandler.UpdateSceneWorldObjectLinkedWoClientRpc";
+        let mut devices = Vec::new();
+        for row in rows {
+            // Let the previous sector's requests finish within the normal RPC budget.
+            g.tick();
+            let group = g.data.group_of_ref(&row.group).unwrap();
+            let hash = g.data.groups[group].hash;
+            let source = row.source;
+            let (id, net) = g.create_and_instantiate(group, row.position, row.rotation, false, true, false);
+            let args = [json!(source), json!(hash), json!(id)];
+            g.wos.get_mut(&id).unwrap().planet = planet.wrapping_add(1);
+            send_scene(&mut g, 1, set, &args);
+            assert!(!g.wos.contains_key(&source));
+            g.wos.get_mut(&id).unwrap().planet = planet;
+            send_scene(&mut g, 1, set, &args);
+            let count = g.wos.len();
+            send_scene(&mut g, 1, set, &args);
+            assert_eq!(g.wos.len(), count);
+            assert_eq!(g.wos[&source].linked_wo, id);
+            assert!(!g.wos[&source].dont_save);
+            let mut offset = row.position;
+            offset[0] += 20.0;
+            send_scene(&mut g, 1, update, &[json!(source), json!(offset), json!(row.rotation)]);
+            send_scene(&mut g, 1, update, &[json!(source), json!(row.position), json!([0,0,0,0])]);
+            assert_eq!(g.wos[&id].position, row.position);
+            assert!(sent(&g, reply).is_empty());
+            g.wos.get_mut(&id).unwrap().position = offset;
+            g.net.move_object(net, offset, None);
+            send_scene(&mut g, 1, update, &[json!(source), json!(row.position), json!(row.rotation)]);
+            assert_eq!(g.wos[&id].position, row.position);
+            assert_eq!(g.net.objects[&net].position, row.position);
+            assert_eq!(g.net.objects[&net].rotation, row.rotation);
+            let out = sent(&g, reply);
+            assert_eq!(out.len(), 1);
+            assert_eq!(out[0].to, Target::All);
+            assert_eq!(out[0].args, vec![json!(net), json!(row.position), json!(row.rotation)]);
+            g.net.out.clear();
+            devices.push((row, id));
+        }
+        let mut back = reload(&mut g);
+        join(&mut back, 7, "Late");
+        back.clients.get_mut(&7).unwrap().ready = None;
+        for (row, id) in devices {
+            assert_eq!(back.wos[&row.source].linked_wo, id);
+            assert_eq!(back.wos[&id].planet_hash(), planet);
+            let net = back.wos[&id].net.unwrap();
+            send_scene(&mut back, 7, update, &[json!(row.source), json!(row.position), json!(row.rotation)]);
+            assert_eq!(one(&back, reply)[0], json!(net));
+            back.net.out.clear();
+            println!("LINK {} {} {} reload=ok", row.source, row.group, id);
+        }
+    }
 
     /// DropOnFloorImplentation turns an unrotated drop by 90 to 179 degrees about Y, and the
     /// object's autosave keeps that turn in the world object (and so in the save).

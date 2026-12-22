@@ -1,5 +1,13 @@
 PCDS Enhanced · Linux-Preview für The Planet Crafter 2.210
 
+Preview 8 · Vor dem Wechsel den Server stoppen und die Welt sichern.
+Spieldaten mit der neuen Version frisch einlesen lassen (Tabellenformat 8).
+Drohnen bevorzugen bei gleicher Priorität kurze Wege und legen Fracht
+bei gescheiterten Lieferungen ab. Gespeicherte Werte bleiben wirksam.
+Für die neuen Vorgaben in einer vorhandenen rules.json im Abschnitt
+"drones" die Werte "nearestFirst" und "keepCargo" auf true setzen.
+"avoidObstacles" bleibt optional und braucht eine Kollisionskarte.
+
 1. ZIP auf dem Linux-Server in einen neuen Ordner entpacken (Linux x86_64).
 2. Im entpackten Ordner als normaler Benutzer: bash pcds-setup.sh
 3. Spielordner und Welt wählen, im Terminal starten und mit dem Steam-Code
@@ -7,7 +15,7 @@ PCDS Enhanced · Linux-Preview für The Planet Crafter 2.210
    bash pcds-setup.sh run (öffnet dieselbe Welt).
 
 Vorhandene 2.210-Spieldateien (Steam-Build 27444506) auswählen oder optional
-mit SteamCMD und eigenem Konto laden. Die sechs geprüften ergänzenden Wasserflächen liest der Assistent direkt aus
+mit SteamCMD und eigenem Konto laden. Wasserflächen und Szenenverknüpfungen aller sieben Planeten liest der Assistent direkt aus
 dieser Installation. Spiel- und Steam-Dateien sind nicht enthalten. SteamCMD fragt Passwort und Steam Guard selbst.
 Optionaler Systemdienst: den im Menü angezeigten Admin-Befehl verwenden.
 Der Serverprozess läuft nicht als root; der Installer aktiviert Bootstart

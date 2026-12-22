@@ -63,6 +63,8 @@ const OWNER_ONLY_RPCS: &[&str] = &[
     "GroupNetworkContainer.RemoveOwnershipServerRpc",
     "PlayerMainController.PlayerReadyServerRpc",
     "PlayerShareState.InputOnJumpServerRpc",
+    "PlayerShareState.StartMagnetServerRpc",
+    "PlayerShareState.StopMagnetServerRpc",
     "PlayerShareState.StartMiningServerRpc",
     "PlayerShareState.StopMiningServerRpc",
     "PlayerStatus.HandleDyingConsequencesServerRpc",
@@ -620,6 +622,9 @@ impl Game {
         let mut connected = vec![0];
         connected.extend(self.clients.values().filter(|c| c.approved).map(|c| c.id));
         connected.push(client);
+        // The first scene must already contain the corrected device and crop
+        // transforms. Existing observers retain their water-follow baselines.
+        crate::machines::reconcile_floaters(self);
         let body = self.connection_approved(client, &connected);
         self.net.out.push((Target::Only(client), CONNECTION_APPROVED, body));
         crate::machines::water_follow::joined(self, client);
@@ -728,7 +733,8 @@ impl Game {
         let Some(method) = rpc_method(body) else { return };
         // Until PlayerReady (the name and whitelist checks) only what a loading client asks.
         let loading = self.clients.get(&client).is_none_or(|c| c.ready.is_none());
-        if let Some(name) = self.net.spec.get(method).map(|r| r.name.as_str()).filter(|n| loading && !LOADING_RPCS.contains(n)) {
+        if let Some(name) = self.net.spec.get(method).map(|r| r.name.as_str()).filter(|n| loading && !LOADING_RPCS.contains(n)
+            && *n != "WorldObjectsHandler.UpdateSceneWorldObjectLinkedWoServerRpc") {
             if self.unhandled.insert(format!("{name} before PlayerReady")) {
                 warn!("client {client}: {name} before PlayerReady, dropped (logged once)");
             }
@@ -1220,19 +1226,45 @@ pub mod tests {
         assert_eq!(g.refused_inventories.iter().copied().collect::<Vec<_>>(), [2]);
     }
 
+    fn animator_owner(g: &mut Game) -> (u64, bool, u32) {
+        let player = join(g, 1, "Ann");
+        if g.net.spec.hash("NetworkAnimator.SendServerAnimStateRpc").is_none() {
+            return (player, false, protocol::CLIENT_RPC);
+        }
+        let d = crate::data::BehaviourDef { class: "ClientNetworkAnimator".into(), behaviour_id: 7, vars: vec![] };
+        let layout = crate::gamedata::Layout::new(1, 0, &[d], vec![], None);
+        let mut animal = crate::net::NetObj::from_layout(&layout);
+        animal.owner = 1;
+        (g.net.spawn(animal), true, protocol::RPC)
+    }
+
     /// Every animator ServerRpc an owner sends goes out as its ClientRpc.
     #[test]
     fn every_animator_server_rpc_is_relayed() {
         let Some(mut g) = test_game(save()) else { return };
-        let ann = join(&mut g, 1, "Ann");
-        for (server, client) in [("NetworkAnimator.SendAnimStateServerRpc", "NetworkAnimator.SendAnimStateClientRpc"), ("NetworkAnimator.SendParametersUpdateServerRpc", "NetworkAnimator.SendParametersUpdateClientRpc"), ("NetworkAnimator.SendAnimTriggerServerRpc", "NetworkAnimator.SendAnimTriggerClientRpc")] {
+        let (ann, modern, kind) = animator_owner(&mut g);
+        let pairs = if modern {
+            [
+                ("NetworkAnimator.SendServerAnimStateRpc", "NetworkAnimator.SendClientAnimStateRpc"),
+                ("NetworkAnimator.SendServerParametersUpdateRpc", "NetworkAnimator.SendClientParametersUpdateRpc"),
+                ("NetworkAnimator.SendServerAnimTriggerRpc", "NetworkAnimator.SendClientAnimTriggerRpc"),
+            ]
+        } else {
+            [
+                ("NetworkAnimator.SendAnimStateServerRpc", "NetworkAnimator.SendAnimStateClientRpc"),
+                ("NetworkAnimator.SendParametersUpdateServerRpc", "NetworkAnimator.SendParametersUpdateClientRpc"),
+                ("NetworkAnimator.SendAnimTriggerServerRpc", "NetworkAnimator.SendAnimTriggerClientRpc"),
+            ]
+        };
+        for (server, client) in pairs {
             let mut w = Writer::new();
             w.packed_u64(1).packed_u64(ann).packed_u16(7).packed_u32(g.net.spec.hash(server).unwrap()).bytes(&[9, 9]);
             g.net.out.clear();
             g.receive(1, &wire::batch(&[(protocol::RPC, w.0)]));
             let mut want = Writer::new();
+            if modern { want.packed_u64(0); }
             want.packed_u64(ann).packed_u16(7).packed_u32(g.net.spec.hash(client).unwrap()).bytes(&[9, 9]);
-            assert_eq!(g.net.out.iter().filter(|m| m.1 == protocol::CLIENT_RPC).map(|m| (m.0, m.2.clone())).collect::<Vec<_>>(), vec![(Target::Except(1), want.0)], "{server}");
+            assert_eq!(g.net.out.iter().filter(|m| m.1 == kind).map(|m| (m.0, m.2.clone())).collect::<Vec<_>>(), vec![(Target::Except(1), want.0)], "{server}");
         }
     }
 
@@ -1276,18 +1308,24 @@ pub mod tests {
     #[test]
     fn animator_server_rpcs_reach_the_other_clients_as_client_rpcs() {
         let Some(mut g) = test_game(save()) else { return };
-        let ann = join(&mut g, 1, "Ann");
+        let (ann, modern, kind) = animator_owner(&mut g);
         join(&mut g, 2, "Bob");
+        let (incoming, outgoing) = if modern {
+            ("NetworkAnimator.SendServerAnimTriggerRpc", "NetworkAnimator.SendClientAnimTriggerRpc")
+        } else {
+            ("NetworkAnimator.SendAnimTriggerServerRpc", "NetworkAnimator.SendAnimTriggerClientRpc")
+        };
         let message = vec![3, 1, 4, 1, 5];
         let send = |g: &mut Game, client: u64, message: &[u8]| {
             let mut w = Writer::new();
-            w.packed_u64(client).packed_u64(ann).packed_u16(7).packed_u32(g.net.spec.hash("NetworkAnimator.SendAnimTriggerServerRpc").unwrap()).bytes(message);
+            w.packed_u64(client).packed_u64(ann).packed_u16(7).packed_u32(g.net.spec.hash(incoming).unwrap()).bytes(message);
             g.net.out.clear();
             g.receive(client, &wire::batch(&[(protocol::RPC, w.0)]));
-            g.net.out.iter().filter(|m| m.1 == protocol::CLIENT_RPC).map(|(to, _, body)| (*to, body.clone())).collect::<Vec<_>>()
+            g.net.out.iter().filter(|m| m.1 == kind).map(|(to, _, body)| (*to, body.clone())).collect::<Vec<_>>()
         };
         let mut w = Writer::new();
-        w.packed_u64(ann).packed_u16(7).packed_u32(g.net.spec.hash("NetworkAnimator.SendAnimTriggerClientRpc").unwrap()).bytes(&message);
+        if modern { w.packed_u64(0); }
+        w.packed_u64(ann).packed_u16(7).packed_u32(g.net.spec.hash(outgoing).unwrap()).bytes(&message);
         assert!(matches!(&send(&mut g, 1, &message)[..], [(Target::Except(1), body)] if *body == w.0));
         assert!(send(&mut g, 2, &message).is_empty(), "not the owner");
         // What goes to everyone else is an animator's message, not a megabyte of anything.

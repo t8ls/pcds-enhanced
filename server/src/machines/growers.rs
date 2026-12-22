@@ -153,6 +153,18 @@ pub fn tick(game: &mut Game, wo: i32, now: GameTime) {
     if harvest_due {
         let h = game.ext.machines.get_mut(&wo).and_then(|m| m.existing_parts_mut().and_then(|p| p.harvestable.as_mut())).unwrap();
         h.next = Some(now + h.interval);
+        // An empty slot can predate the pond (or a failed harvest replacement).
+        // Try one slot per growth interval, only on the active planet and only
+        // after a real surface returns. create_new_growable still tests the ring.
+        if h.water_only && let Some(second) = h.second
+            && is_active(game, wo) && !is_full(game, second)
+            && game.scenes.planets.get(game.planet_id()).is_some_and(|s| s.water_surfaces.is_some())
+        {
+            let [x, y, z] = game.wos[&wo].position;
+            if crate::water::surface_below(game, [x, y + 5.0, z], 14.0).is_some() {
+                create_new_growable(game, wo);
+            }
+        }
         update_content_growth(game, wo);
     }
 }
@@ -526,6 +538,20 @@ fn create_new_growable(game: &mut Game, wo: i32) -> bool {
     true
 }
 
+/// Retry empty slots on scene reconciliation. Never reset growing items or
+/// simulate elapsed production. Each missing slot gets at most one ring search.
+pub(super) fn reconcile_water_crop(game: &mut Game, wo: i32) {
+    let Some(inv) = harvestable(game, wo).filter(|h| h.water_only).and_then(|h| h.second) else { return };
+    let Some(i) = game.inventories.get(&inv) else { return };
+    let missing = i.size.saturating_sub(i.items.len() as i32).clamp(0, 100);
+    if missing == 0 { return; }
+    let [x,y,z] = game.wos[&wo].position;
+    if crate::water::surface_below(game, [x, y + 5.0, z], 14.0).is_none() { return; }
+    for _ in 0..missing {
+        if !create_new_growable(game, wo) { break; }
+    }
+}
+
 /// OnEnable on the server, once the second inventory is known: the session arrived on the
 /// grower's planet. Items grown back while it was away were spawned on the grower's pivot
 /// (CreateNewGrowable on an inactive grower); each moves onto a growing spot.
@@ -541,6 +567,7 @@ pub fn harvestable_enabled(game: &mut Game, wo: i32) {
         // OnEnable gives up after 22 tries and leaves the item on the pivot.
         let Some((position, normal)) = random_position(game, wo, &mut random, machine_rotation, 22) else { continue };
         let rotation = mul(look_rotation(normal), mul(axis_angle(2, random.range(0.0, 360.0)), axis_angle(0, 90.0)));
+        super::water_follow::before_move(game, item);
         let w = game.wos.get_mut(&item).unwrap();
         (w.position, w.rotation) = (position, rotation);
         if let Some(net) = w.net {
@@ -589,12 +616,12 @@ fn random_position(game: &mut Game, wo: i32, random: &mut MathRandom, machine_ro
         return Some(([0, 1, 2].map(|i| base[i] + offset[i]), rotate(machine_rotation, normal)));
     }
     let soil = SOILS.iter().find(|(g, _)| *g == id).map(|(_, s)| *s).unwrap_or(0.0);
-    let water = water_only && crate::water::known(game);
+    if water_only && !crate::water::known(game) { return None; }
     for _ in 0..tries {
         let [dx, dz] = random.direction();
         let r = random.range(min_radius, radius);
         let (x, z) = (base[0] + dx * r, base[2] + dz * r);
-        if !water {
+        if !water_only {
             return Some(([x, base[1] + soil - down, z], [0.0, 1.0, 0.0]));
         }
         // The ray starts 5 m above the machine and reaches 50 m down.
@@ -607,7 +634,7 @@ fn random_position(game: &mut Game, wo: i32, random: &mut MathRandom, machine_ro
 
 /// Move existing attached crops to their current spawning depth. The actual owner is the grower's
 /// secondary inventory, never proximity: loose/harvested algae and other crop types stay put.
-pub(super) fn floating_crop_positions(game: &mut Game, grower: i32) -> Vec<(i32, [f32; 3])> {
+pub(super) fn floating_crop_positions(game: &mut Game, grower: i32, rise: f32) -> Vec<(i32, [f32; 3])> {
     let Some(h) = harvestable(game, grower) else { return Vec::new() };
     let Some(second) = h.second.filter(|_| h.water_only) else { return Vec::new() };
     let down = h.down_value;
@@ -625,10 +652,11 @@ pub(super) fn floating_crop_positions(game: &mut Game, grower: i32) -> Vec<(i32,
         {
             return None;
         }
+        if w.position == base { return None; }
         let [x, y, z] = w.position;
         let (crop_basin, surface) = crate::water::surface_hit(game, [x, base[1] + 5.0, z], 14.0)?;
         let new_y = surface - down;
-        (crop_basin == basin && (new_y - y).abs() <= 8.0).then_some((id, [x, new_y, z]))
+        (crop_basin == basin && ((new_y - y).abs() <= 8.0 || (new_y - y - rise).abs() < 0.25)).then_some((id, [x, new_y, z]))
     }).collect()
 }
 
@@ -909,7 +937,8 @@ mod tests {
     #[test]
     fn algae_grow_where_a_ray_down_meets_water() {
         let Some(mut game) = game() else { return };
-        // A Prime lake at 57.23 m (machines: floating_machines_follow_the_rising_water).
+        // 2.210 has a dedicated Water layer above the old underwater box.
+        let surface = if game.net_data.game_version == "2.210" { 57.839895 } else { 57.23 };
         let planet = game.planet_hash();
         game.units.planet_mut(planet).unwrap().units.iter_mut().filter(|u| u.kind == crate::units::Kind::Terraformation).for_each(|u| u.total = 26.5e6);
         let wet = build(&mut game, "AlgaeGenerator1", [1420.0, 54.0, -800.0]);
@@ -920,7 +949,7 @@ mod tests {
         assert!(!wet_crops.is_empty(), "the generator on the lake fills its crop inventory");
         for c in wet_crops {
             let y = game.wos[&c].position[1];
-            assert!((y - (57.23 - 0.1)).abs() < 0.02, "{y}: a tenth of a meter under the surface (downValue)");
+            assert!((y - (surface - 0.1)).abs() < 0.02, "{y}: a tenth of a meter under the surface (downValue)");
         }
         assert!(dry_crops.is_empty(), "no water under the ring, no spot, no crop (CreateNewGrowable gives up)");
     }

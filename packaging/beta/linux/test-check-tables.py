@@ -18,16 +18,20 @@ class WaterTablesCheck(unittest.TestCase):
         self.tables = Path(directory.name)
         (self.tables / "scenes").mkdir()
         (self.tables / "buildid").write_text("4ebc5a11f68e91db\n", encoding="utf-8")
-        (self.tables / "tables-format").write_text("7\n", encoding="utf-8")
+        (self.tables / "tables-format").write_text("8\n", encoding="utf-8")
         self.write_json("netdata.json", {"gameVersion": "2.210"})
-        for planet, count in (("Prime", 1), ("Skeo", 1), ("Toxicity", 2)):
-            self.write_json(f"scenes/{planet}.json", {"waterVolumes": [
-                {"ignoreForEnergyDetection": True} for _ in range(count)
-            ]})
+        for planet, count in (("Prime", 156), ("Skeo", 98), ("Toxicity", 142), ("Aqualis", 52), ("Selenea", 11), ("Magnetaris", 145)):
+            scene = {"waterSurfaces": [
+                {"ignoreForEnergyDetection": True, "box": {}} for _ in range(count)
+            ]}
+            if planet == "Magnetaris":
+                scene["linkedSpawns"] = [{"source": i + 1} for i in range(19)]
+                self.magnetaris = scene
+            self.write_json(f"scenes/{planet}.json", scene)
         self.humble = [
             self.surface((463.19995, 222.0, 1292.3), (463.19995, 222.26420, 1292.3), "7-Herbs", "8-Trees"),
             self.surface((1393.0, 274.42572, 567.0), (1393.0, 274.95410, 567.0), "6-Moss", "7-Herbs"),
-        ]
+        ] + [{"ignoreForEnergyDetection": True, "box": {}} for _ in range(74)]
 
     @staticmethod
     def surface(root, pose, start, end):
@@ -41,9 +45,17 @@ class WaterTablesCheck(unittest.TestCase):
         (self.tables / path).write_text(json.dumps(value), encoding="utf-8")
 
     def check(self):
-        self.write_json("scenes/Humble.json", {"waterVolumes": self.humble})
+        self.write_json("scenes/Humble.json", {"waterSurfaces": self.humble})
         return subprocess.run([sys.executable, "-O", str(CHECK), str(self.tables)],
                               capture_output=True, text=True, check=False)
+
+    def test_missing_or_duplicate_scene_links(self):
+        for rows in [[], [{"source": 1}] * 19]:
+            self.magnetaris["linkedSpawns"] = rows
+            self.write_json("scenes/Magnetaris.json", self.magnetaris)
+            result = self.check()
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Magnetaris: linkedSpawns", result.stderr)
 
     def test_valid_surfaces(self):
         result = self.check()
@@ -62,7 +74,7 @@ class WaterTablesCheck(unittest.TestCase):
         self.assertIn("Humble: (1393.0", result.stderr)
 
     def test_stale_tables_format(self):
-        (self.tables / "tables-format").write_text("6\n", encoding="utf-8")
+        (self.tables / "tables-format").write_text("7\n", encoding="utf-8")
         result = self.check()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("tables-format", result.stderr)

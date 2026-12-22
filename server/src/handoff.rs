@@ -430,6 +430,8 @@ pub fn restore_timed(net_data: NetData, data: GameData, spec: Spec, snapshot: &[
     g.rules.validate(&g.data)?;
     g.net.spec = spec;
     g.scenes = scenes;
+    // Layer geometry is derived from the current tables, including after a hot update.
+    crate::water::refresh(&mut g);
     g.rebuild_holders();
     crate::meteo::explode::recount(&mut g);
     crate::logistics::restore_controls(&mut g);
@@ -622,8 +624,8 @@ mod tests {
     fn named_rules_preserve_extensions_and_old_snapshots_keep_their_defaults() {
         let Some(mut g) = test_game(save()) else { return };
         g.rules.speed.growth = 2.0;
-        g.rules.drones.nearest_first = true;
-        g.rules.drones.keep_cargo = true;
+        g.rules.drones.nearest_first = false;
+        g.rules.drones.keep_cargo = false;
         g.rules.rockets.server_flight = true;
         g.rules.drones.avoid_obstacles = true;
         g.rules.save.verify_backups = true;
@@ -633,7 +635,7 @@ mod tests {
         g.rules.log.level = "warn".into();
         let bytes = super::snapshot(&mut g).unwrap();
         let (head, body) = super::split(&bytes).unwrap();
-        assert_eq!(head.format, 7);
+        assert_eq!(head.format, u64::from(super::FORMAT));
         let (n, mut d, s, scenes) = crate::game::test_tables().unwrap();
         d.drone_navigation = std::sync::Arc::new(crate::gamedata::DroneMap::of(Default::default()));
         let back = super::restore(n, d, s, &bytes, scenes).unwrap();
@@ -684,7 +686,7 @@ mod tests {
         }
         let (n, mut d, s, scenes) = crate::game::test_tables().unwrap();
         d.drone_navigation = std::sync::Arc::new(crate::gamedata::DroneMap::of(Default::default()));
-        assert!(super::restore(n, d, s, &with_head(&bytes, "\"format\":7", "\"format\":8"), scenes).is_err(), "the published format 8 is a different layout");
+        assert!(super::restore(n, d, s, &with_head(&bytes, &format!("\"format\":{}", super::FORMAT), "\"format\":7"), scenes).is_err(), "the previous format 7 is a different layout");
     }
 
     /// The binary codec carries what JSON could not: a position that is not a number comes

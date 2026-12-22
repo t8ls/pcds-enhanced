@@ -647,16 +647,13 @@ impl Ctx {
     /// In verified Steam builds these visual water surfaces are separate from the
     /// WaterVolume's children. Read their real BoxColliders from the local scene instead
     /// of treating nearby seawater, arbitrary meshes, or the energy volume as a surface.
-    fn water_surface_supplements(&mut self, scene: &str, build: &str, files: &[usize], water: &[Value]) -> Result<Vec<Value>, String> {
+    fn water_surface_supplements(&mut self, scene: &str, build: &str, water: &[Value]) -> Result<Vec<Value>, String> {
         let pairs = surface_pairs(scene, build);
         if pairs.is_empty() {
             return Ok(Vec::new());
         }
-        pairs.iter().map(|&(index, collider_id, sector, parent, grandparent, moving)| {
-            let file = self.scene_file(sector.unwrap_or(scene))?;
-            if !files.contains(&file) {
-                return Err("water surface is not in this planet's scenes".into());
-            }
+        let file = self.scene_file(scene)?;
+        pairs.iter().map(|&(index, collider_id, parent, grandparent, moving)| {
             let original = water.get(index).ok_or("missing original WaterVolume")?;
             if !original["box"].is_null() || original["active"] != true {
                 return Err(format!("WaterVolume {index}: unexpected source"));
@@ -700,14 +697,102 @@ impl Ctx {
         }).collect()
     }
 
+    /// Harvestable.allowedLayers and the floaters use Unity's Water layer (4).
+    /// Walk actual colliders, including sector files. WaterVolume is a separate
+    /// energy query and may be on a sibling, absent, or offset from the surface.
+    fn water_layer(&mut self, file: usize, out: &mut Vec<Value>) -> Result<(), String> {
+        let objects: Vec<_> = self.data.files[file].objects.iter()
+            .filter(|o| o.class_id == unity::GAME_OBJECT).map(|o| Id(file, o.path))
+            .filter(|id| self.graph.nodes[id].layer == 4).collect();
+        for node in objects {
+            for (id, class) in self.graph.nodes[&node].components.clone() {
+                if !COLLIDERS.contains(&class) { continue; }
+                if class != unity::BOX_COLLIDER {
+                    return Err(format!("unsupported Water collider {id:?}: {class}"));
+                }
+                let (_, col) = self.collider(id)?;
+                let unity::Shape::Box { center, size } = col.shape else { unreachable!() };
+                let (p, r, s) = self.graph.world(node)?;
+                if !center.iter().chain(p.iter()).chain(r.iter()).all(|x| x.is_finite())
+                    || !size.iter().chain(s.iter()).all(|x| x.is_finite() && *x > 0.0) {
+                    return Err(format!("invalid Water collider {id:?}"));
+                }
+                let mut shape = self.pose(node)?;
+                shape.insert("center".into(), vector(center));
+                shape.insert("size".into(), vector(size));
+
+                // Pose is relative to the object that actually moves. A child
+                // can have its own visibility-only component with no stage pair.
+                let mut root = node;
+                let mut positioning = Value::Null;
+                let mut at = Some(node);
+                while let Some(owner) = at {
+                    for c in self.on(owner, "WorldUnitPositioning")? {
+                        let f = self.written(c)?;
+                        if f["startTerraformStage"].is_null() || f["endTerraformStage"].is_null() { continue; }
+                        if f["changeScale"] == true {
+                            return Err(format!("unsupported scaling Water collider {id:?}"));
+                        }
+                        if f["changePosition"] == true || f["changeRotation"] == true {
+                            if !positioning.is_null() { return Err(format!("nested Water motion {id:?}")); }
+                            root = owner;
+                            positioning = f;
+                        }
+                    }
+                    at = self.graph.parent(owner);
+                }
+                out.push(json!({
+                    "root": self.pose(root)?, "box": shape, "positioning": positioning,
+                    "activators": self.activators(node)?, "storyInterpolation": self.story_interpolation(node)?,
+                    "active": col.enabled && self.graph.active_in_hierarchy(node),
+                    "ignoreForEnergyDetection": true
+                }));
+            }
+        }
+        Ok(())
+    }
+
+    /// InventorySpawnNetworkObjectIfFull reconnects the persistent device to a scene
+    /// inventory. Export the authored identity and transform, never trust a client pose alone.
+    fn linked_spawn(&mut self, id: Id) -> Result<Value, String> {
+        let b = self.behaviour(id)?;
+        let node = attached(&b)?;
+        let uid = self.on(node, "WorldUniqueId")?.first().copied().ok_or("linked spawn missing WorldUniqueId")?;
+        let source = match field(&self.behaviour(uid)?.fields, "worldUniqueId") {
+            Some(Raw::Int(n)) if *n > 0 => *n,
+            other => return Err(format!("invalid linked spawn id {other:?}")),
+        };
+        let target = match field(&b.fields, "_spawnPosition") {
+            Some(Raw::Ref(p, _)) => self.data.resolve(id.0, *p)?,
+            _ => None,
+        };
+        let spawn = match target {
+            Some(t) => self.graph.node_of_transform(t).ok_or("missing linked spawn transform")?,
+            None => node,
+        };
+        let (position, rotation, _) = self.graph.world(spawn)?;
+        let fields = self.written(id)?;
+        Ok(json!({"source": source, "group": fields["_groupToSpawn"],
+            "position": vector(position), "rotation": vector(rotation)}))
+    }
+
     /// scenes/<planet>.json for a planet (its PlanetData asset).
     pub fn planet_scenes(&mut self, assets: &Map<String, Value>, planet: &Value, build: &str) -> Result<Value, String> {
         let scene = planet["sceneName"].as_str().ok_or("PlanetData.sceneName")?;
         let files = self.planet_files(scene)?;
         let mut water = Vec::new();
+        let mut surfaces = Vec::new();
+        let mut linked = Vec::new();
+        let layer_export = build == "4ebc5a11f68e91db";
         let mut veins = Vec::new();
         let mut toxic = Vec::new();
         for f in &files {
+            if layer_export {
+                self.water_layer(*f, &mut surfaces)?;
+                for component in self.all_of(*f, "InventorySpawnNetworkObjectIfFull")? {
+                    linked.push(self.linked_spawn(component)?);
+                }
+            }
             for v in self.all_of(*f, "WaterVolume")? {
                 water.push(self.water_volume(v)?);
             }
@@ -718,8 +803,8 @@ impl Ctx {
                 toxic.push(self.toxic_area(v)?);
             }
         }
-        if matches!(build, "b716e2b8b4916a63" | "4ebc5a11f68e91db") {
-            let supplements = self.water_surface_supplements(scene, build, &files, &water)?;
+        if build == "b716e2b8b4916a63" {
+            let supplements = self.water_surface_supplements(scene, build, &water)?;
             if !supplements.is_empty() {
                 eprintln!("read-game: {scene}: {} supplemental water surface(s) read from local colliders", supplements.len());
                 water.extend(supplements);
@@ -743,6 +828,12 @@ impl Ctx {
         eprintln!("read-game: {scene}: {} scene files, {} water volumes, {} ore veins, {} toxic areas, {} instance scenes", files.len(), water.len(), veins.len(), toxic.len(), instances.len());
         let mut dump = json!({"waterVolumes": water, "oreVeins": veins, "instanceScenes": instances});
         // Only the planets that have toxic areas carry the section: the others' dumps stay as they were.
+        if layer_export {
+            if surfaces.is_empty() { return Err(format!("{scene}: missing Water layer")); }
+            eprintln!("read-game: {scene}: {} Water layer colliders", surfaces.len());
+            dump["waterSurfaces"] = Value::Array(surfaces);
+            dump["linkedSpawns"] = Value::Array(linked);
+        }
         if !toxic.is_empty() {
             dump["toxicAreas"] = Value::Array(toxic);
         }
@@ -752,21 +843,12 @@ impl Ctx {
 
 /// WaterVolume ordinal in the existing scene walk, and its paired local scene collider.
 /// These references apply only to the verified build; no scene geometry is embedded.
-type SurfacePair = (usize, i64, Option<&'static str>, &'static str, Option<&'static str>, bool);
-
-fn surface_pairs(scene: &str, build: &str) -> &'static [SurfacePair] {
+fn surface_pairs(scene: &str, build: &str) -> &'static [(usize, i64, &'static str, Option<&'static str>, bool)] {
+    if build != "b716e2b8b4916a63" { return &[]; }
     match scene {
-        "Planet-Humble" if build == "4ebc5a11f68e91db" => &[(0, 35819, None, "Water", Some("Water_IceMountain"), true), (5, 35747, None, "Water_CrystalFields (1)", Some("Surface"), true)],
-        "Planet-Selenea" if build == "4ebc5a11f68e91db" => &[
-            (0, 12908, None, "MainLake", Some("Surface"), true),
-            (1, 12909, None, "SmallLake", Some("Surface"), true),
-            (2, 8180, Some("Sector-Selenea_City04_FarmsDomeTree"), "GoodWorldWater", Some("Water_IcedLake"), false),
-            (6, 63825, Some("Sector-Selenea_City03_SpatialPort"), "GoodWorldWater", Some("WorldWater_Iced"), false),
-            (7, 63826, Some("Sector-Selenea_City03_SpatialPort"), "GoodWorldWater", Some("WorldWater_Iced"), false),
-        ],
-        "Planet-Prime" => &[(41, 13521, None, "WaterSmall", None, true)],
-        "Planet-Skeo" => &[(41, 34166, None, "GoodWorldWater", None, true)],
-        "Planet-Toxicity" => &[(8, 51447, None, "LittleLakes", None, false), (16, 51451, None, "WaterAmberdeadForest", None, false)],
+        "Planet-Prime" => &[(41, 13521, "WaterSmall", None, true)],
+        "Planet-Skeo" => &[(41, 34166, "GoodWorldWater", None, true)],
+        "Planet-Toxicity" => &[(8, 51447, "LittleLakes", None, false), (16, 51451, "WaterAmberdeadForest", None, false)],
         _ => &[],
     }
 }
@@ -798,7 +880,7 @@ mod water_surface_tests {
         assert_eq!(rising_surface_positioning(&json!({"activators":[flat.clone(), moving.clone()]})).unwrap(), fields);
         assert!(rising_surface_positioning(&json!({"activators":[flat]})).is_err());
         assert!(rising_surface_positioning(&json!({"activators":[moving.clone(), moving]})).is_err());
-        assert!(surface_pairs("Planet-Aqualis", "4ebc5a11f68e91db").is_empty());
+        assert!(surface_pairs("Planet-Prime", "4ebc5a11f68e91db").is_empty());
         assert!(surface_pairs("Planet-Humble", "b716e2b8b4916a63").is_empty());
     }
 }

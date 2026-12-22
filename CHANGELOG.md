@@ -19,6 +19,32 @@ Every release has two parts a reader can rely on:
 
 ## [Unreleased]
 
+## [0.9.0-preview.8] - 2026-12-22
+
+### Breaking changes
+
+* Extract fresh format 8 tables with planet-specific scene links for game 2.210
+  (Steam build 27444506). Earlier caches cannot be reused.
+* Drones now prefer shorter routes within a priority and drop undeliverable cargo
+  by default. Obstacle avoidance remains opt-in.
+
+### Upgrade
+
+* Stop and back up the world. Use the complete package in a new directory and
+  test a save copy. Explicit settings in rules.json still apply. Set both
+  drones.nearestFirst and drones.keepCargo to true to adopt the new defaults.
+
+### Fixed
+
+* Refresh water-bound equipment on water changes and player entry. Handle
+  thawing, rising surfaces and planet-specific scene objects.
+* Route underground logistics through connected entrances, respect station
+  recalls and recover loaded drones from saves without losing their cargo.
+* Handle additional 2.210 network calls and synchronize planet-specific state.
+* Retry transient Windows rename conflicts during concurrent saves.
+
+## Earlier preview notes
+
 ### Compatibility
 
 * Linux Preview 4 targets The Planet Crafter 2.210 (Steam build 27444506).

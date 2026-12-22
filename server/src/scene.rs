@@ -76,6 +76,8 @@ pub fn init(game: &mut Game) {
     let starting = index(game.started_planet()).expect("the started planet is a planet of the tables (world_planet)");
     let current = game.planet as i16;
     let available: Vec<Vec<u8>> = available_planets(game).into_iter().map(|i| enc::short(i as i16)).collect();
+    let specific = list_i32(game.net_data.planets.iter().filter(|p| save.planets.iter()
+        .any(|s| s["planetId"] == p.id && s["specificUnlocks"] == true)).map(|p| stable_hash(&p.id)));
     let story = list_i32(save.story_events.iter().filter_map(|e| e["stringId"].as_str()).map(stable_hash));
     let messages: Vec<Vec<u8>> = save
         .messages
@@ -101,6 +103,7 @@ pub fn init(game: &mut Game) {
     set(game, "PlanetNetworkLoader", "_startingPlanetIndex", VarValue::Plain(enc::short(starting).into()));
     set(game, "PlanetNetworkLoader", "_planetIndex", VarValue::Plain(enc::short(current).into()));
     set(game, "PlanetNetworkLoader", "_availablePlanets", VarValue::List(available));
+    set(game, "PlanetUnlocker", "_planetsSpecificUnlocks", VarValue::List(specific));
     set(game, "StoryEventsHandler", "_triggeredStoryEvents", VarValue::List(story));
     set(game, "MessagesHandler", "_receivedMessages", VarValue::List(messages));
     set(game, "UnlockedGroupsHandler", "_unlockedGroups", VarValue::List(unlocked));
@@ -185,6 +188,13 @@ pub fn fill_save(game: &Game, save: &mut crate::save::SaveFile) {
         save.world["terraTokens"] = json!(crate::wire::Reader::new(b).packed_u64().unwrap_or(0));
     }
     save.planets = crate::units::planet_states(game);
+    for state in &mut save.planets {
+        if let Some(id) = state["planetId"].as_str()
+            && crate::planets::specific_unlocks(game, stable_hash(id))
+        {
+            state["specificUnlocks"] = json!(true);
+        }
+    }
     save.stats["craftedObjects"] = json!(game.crafted_total);
 }
 

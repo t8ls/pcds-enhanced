@@ -6,8 +6,8 @@ from pathlib import Path
 import sys
 
 BUILD = "4ebc5a11f68e91db"
-FORMAT = "7"
-COUNTS = {"Prime": 1, "Skeo": 1, "Toxicity": 2, "Humble": 2}
+FORMAT = "8"
+COUNTS = {"Prime": 156, "Humble": 76, "Selenea": 11, "Toxicity": 142, "Aqualis": 52, "Skeo": 98, "Magnetaris": 145}
 HUMBLE = (
     ((463.19995, 222.0, 1292.3), (463.19995, 222.26420, 1292.3), "7-Herbs", "8-Trees"),
     ((1393.0, 274.42572, 567.0), (1393.0, 274.95410, 567.0), "6-Moss", "7-Herbs"),
@@ -56,16 +56,22 @@ def main(folder):
     require(read("tables-format").strip() == FORMAT, "tables-format")
     require(json.loads(read("netdata.json"))["gameVersion"] == "2.210", "gameVersion")
     for planet, count in COUNTS.items():
-        rows = json.loads(read(f"scenes/{planet}.json"))["waterVolumes"]
-        supplements = [row for row in rows if row.get("ignoreForEnergyDetection") is True]
-        require(len(supplements) == count, f"{planet}: count")
+        scene = json.loads(read(f"scenes/{planet}.json"))
+        if planet == "Magnetaris":
+            links = scene.get("linkedSpawns", [])
+            require(len(links) == 19 and len({link["source"] for link in links}) == 19,
+                    "Magnetaris: linkedSpawns")
+        rows = scene["waterSurfaces"]
+        require(len(rows) == count, f"{planet}: count")
+        require(all(row.get("ignoreForEnergyDetection") is True and isinstance(row.get("box"), dict)
+                    for row in rows), f"{planet}: invalid surface")
         if planet == "Humble":
             for expected in HUMBLE:
-                require(sum(matches(row, expected) for row in supplements) == 1, f"Humble: {expected[0]}")
+                require(sum(matches(row, expected) for row in rows) == 1, f"Humble: {expected[0]}")
 
 
 if __name__ == "__main__":
     try:
         main(Path(sys.argv[1]))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as error:
-        sys.exit(f"PCDS: invalid 2.210 water tables: {error}")
+        sys.exit(f"PCDS: invalid 2.210 scene tables: {error}")

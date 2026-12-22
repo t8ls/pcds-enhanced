@@ -327,6 +327,7 @@ pub const BUILD_SETTINGS: i32 = 141;
 pub const RECT_TRANSFORM: i32 = 224;
 
 pub struct GameObject {
+    pub layer: u32,
     pub components: Vec<PPtr>,
     pub name: String,
     pub active: bool,
@@ -337,10 +338,10 @@ pub fn game_object(r: &mut Reader) -> Option<GameObject> {
     for _ in 0..r.count()? {
         components.push(r.pptr()?);
     }
-    r.u32()?;
+    let layer = r.u32()?;
     let name = r.string()?;
     r.u16()?;
-    Some(GameObject { components, name, active: r.bool()? })
+    Some(GameObject { layer, components, name, active: r.bool()? })
 }
 
 /// Transform and RectTransform (which starts the same way).

@@ -393,6 +393,9 @@ fn root(game: &Game, group: usize, ty: &str) -> Option<Doc> {
 /// keeps table values beside its state is listed here (docs/hot-update.md, "State"); Generator
 /// (spawn_every, speed, groups) mixes both and is not refreshed.
 pub fn refresh_from_tables(game: &mut Game) {
+    for wo in active_floaters(game) {
+        crate::water::anchor(game, wo);
+    }
     let machines: Vec<i32> = game.ext.machines.list.keys().copied().collect();
     game.ext.machines.dues_ok = false;
     game.ext.machines.authorized.clear();
@@ -624,6 +627,7 @@ pub fn on_instantiated(game: &mut Game, wo: i32) {
     let interval = floaters.iter().filter(|f| f["notOnWater"].as_bool() != Some(true)).map(|f| f32_of(f, "updateWaterSurfaceInterval")).find(|i| *i > 0.0);
     if let Some(i) = interval {
         m.parts_mut().floater = Some((i, now + i));
+        if is_active(game, wo) { crate::water::anchor(game, wo); }
     }
     if let Some(f) = harvestable {
         m.parts_mut().harvestable = Some(growers::Harvestable::new(&f));
@@ -706,6 +710,7 @@ pub fn constructible_instantiated(game: &mut Game, wo: i32) {
 }
 
 pub fn on_destroyed(game: &mut Game, wo: &WorldObject) {
+    crate::water::forget(game, wo.id);
     let machines = &mut game.ext.machines;
     machines.energy.swap_remove(&wo.id);
     if machines.remove(&wo.id) {
@@ -807,9 +812,39 @@ pub fn setting_changed(game: &mut Game, wo: i32) {
     }
 }
 
+fn active_floaters(game: &Game) -> Vec<i32> {
+    game.ext.machines.list.iter().filter(|(wo, m)| m.floater.is_some() && is_active(game, **wo))
+        .map(|(wo, _)| *wo).collect()
+}
+
+/// Reconcile the active scene before serialization or activation, even when
+/// no simulation frame has run yet. Start each floating grower exactly once.
+pub(crate) fn reconcile_floaters(game: &mut Game) {
+    let ids = active_floaters(game);
+    if ids.is_empty() { return; }
+    let mut starting = Vec::new();
+    game.ext.machines.starting.retain(|wo| {
+        if ids.contains(wo) { starting.push(*wo); false } else { true }
+    });
+    for wo in starting {
+        if game.ext.machines.list[&wo].harvestable.is_some() {
+            growers::harvestable_init(game, wo);
+        }
+    }
+    for wo in ids {
+        crate::water::anchor_if_missing(game, wo);
+        float_on_water(game, wo);
+        if game.ext.machines.list[&wo].harvestable.is_some() {
+            growers::harvestable_enabled(game, wo);
+            growers::reconcile_water_crop(game, wo);
+        }
+    }
+}
+
 /// The session arrived on another planet: its machines' game objects become active (OnEnable).
 pub fn planet_loaded(game: &mut Game) {
-    let enabled: Vec<i32> = game.ext.machines.list.iter().filter(|(wo, m)| m.harvestable.is_some() && is_active(game, **wo)).map(|(wo, _)| *wo).collect();
+    reconcile_floaters(game);
+    let enabled: Vec<i32> = game.ext.machines.list.iter().filter(|(wo, m)| m.floater.is_none() && m.harvestable.is_some() && is_active(game, **wo)).map(|(wo, _)| *wo).collect();
     let mut food_growth = Vec::new();
     for wo in enabled {
         growers::harvestable_enabled(game, wo);
@@ -919,13 +954,40 @@ fn float_on_water(game: &mut Game, wo: i32) {
         return;
     }
     let p = game.wos[&wo].position;
-    let Some(surface) = crate::water::surface_below(game, [p[0], p[1] + 5.0, p[2]], 105.0) else { return };
+    let Some((basin, surface, rise)) = crate::water::floater_level(game, wo) else { return };
     let position = [p[0], surface - 0.25, p[2]];
+    water_follow::before_move(game, wo);
     let w = game.wos.get_mut(&wo).unwrap();
     w.position = position;
     w.rotation = [0.0, 0.0, 0.0, 1.0];
     if let Some(net) = w.net {
         game.net.move_object(net, position, None);
+    }
+    crate::water::remember(game, wo, basin, surface);
+    // The optional client refresh must not control authoritative crop positions.
+    if game.scenes.planets.get(game.planet_id()).is_some_and(|s| s.water_surfaces.is_some()) {
+        // Off-world regrowth is stored at the old pivot. Keep it on the pivot
+        // until OnEnable can distribute it around the adjusted machine.
+        if p != position && let Some(&inv) = game.wos[&wo].secondary_inventories.first() {
+            for crop in items(game, inv) {
+                if let Some(w) = game.wos.get(&crop)
+                    && w.position == p && game.ext.machines.grower_of(crop) == Some(wo)
+                    && game.data.groups[w.group].id == "Algae1Seed"
+                {
+                    water_follow::before_move(game, crop);
+                    let w = game.wos.get_mut(&crop).unwrap();
+                    w.position = position;
+                    if let Some(net) = w.net { game.net.move_object(net, position, None); }
+                }
+            }
+        }
+        for (crop, pos) in growers::floating_crop_positions(game, wo, rise) {
+            if game.wos[&crop].position == pos { continue; }
+            water_follow::before_move(game, crop);
+            let w = game.wos.get_mut(&crop).unwrap();
+            w.position = pos;
+            if let Some(net) = w.net { game.net.move_object(net, pos, None); }
+        }
     }
 }
 
@@ -1084,13 +1146,13 @@ fn something_inside_check(game: &Game, w: &WorldObject, action: &Doc) -> bool {
 
 /// An axis-aligned box in world space (UnityEngine.Bounds).
 #[derive(Debug, PartialEq)]
-struct Bounds {
-    min: [f32; 3],
-    max: [f32; 3],
+pub(crate) struct Bounds {
+    pub(crate) min: [f32; 3],
+    pub(crate) max: [f32; 3],
 }
 
 impl Bounds {
-    fn contains(&self, p: [f32; 3]) -> bool {
+    pub(crate) fn contains(&self, p: [f32; 3]) -> bool {
         (0..3).all(|i| p[i] >= self.min[i] && p[i] <= self.max[i])
     }
 
@@ -1118,7 +1180,7 @@ impl Bounds {
 // between two heights is its middle. Biodome2 and ButterflyDome1 have a volume of a few
 // decimetres around the pivot and skip the check. Upgrade: dump each ActionDeconstructible's
 // bounds from the game.
-fn inside_bounds(game: &Game, w: &WorldObject) -> Option<Bounds> {
+pub(crate) fn inside_bounds(game: &Game, w: &WorldObject) -> Option<Bounds> {
     const POD: ([f32; 3], [f32; 3]) = ([-4.03, -0.02, -3.84], [4.03, 6.03, 4.16]);
     const BIOLAB: ([f32; 3], [f32; 3]) = ([-11.53, 0.71, -0.28], [3.59, 5.28, 14.47]);
     // 6.28 is the dome's measured height, not TAU.
@@ -1249,7 +1311,9 @@ pub(crate) mod tests {
         game.time += 1.0;
         tick(&mut game);
         let y = |game: &Game, wo: i32| game.wos[&wo].position[1];
-        assert!((y(&game, algae) - 56.98).abs() < 1e-3, "{}: a quarter meter under the surface at 57.23", y(&game, algae));
+        // 2.210: the Water collider is offset from the linearly moving parent.
+        let halfway = if game.net_data.game_version == "2.210" { 57.839895 } else { 57.23 };
+        assert!((y(&game, algae) - (halfway - 0.25)).abs() < 1e-3, "{}", y(&game, algae));
         let net = game.wos[&algae].net.unwrap();
         assert_eq!(game.net.objects[&net].position, game.wos[&algae].position, "late joiners see it there");
         assert_eq!(y(&game, sunk), 50.0, "more than 5 m under: the ray starts inside the water");
@@ -1257,7 +1321,15 @@ pub(crate) mod tests {
         set_terraformation(&mut game, 28.85e6);
         game.time += 2.0;
         tick(&mut game);
-        assert!((y(&game, algae) - 58.235).abs() < 1e-3, "{}", y(&game, algae));
+        assert!((y(&game, algae) - (halfway + 1.255 - 0.25)).abs() < 1e-3, "{}", y(&game, algae));
+        if game.net_data.game_version == "2.210" {
+            let second = game.wos[&algae].secondary_inventories[0];
+            assert_eq!(game.inventories[&second].items.len(), 5);
+            for &crop in &game.inventories[&second].items {
+                assert!((y(&game, crop) - (halfway + 1.255 - 0.1)).abs() < 0.01);
+                assert_eq!(game.net.objects[&game.wos[&crop].net.unwrap()].position, game.wos[&crop].position);
+            }
+        }
     }
 
     #[test]

@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use super::unity::{self, Data, Id};
 
 pub struct Node {
+    pub layer: u32,
     pub name: String,
     pub active: bool,
     /// Components in the game object's order, the Transform first.
@@ -52,7 +53,7 @@ impl Graph {
                         components.push((c, data.class_of(c).expect("resolve finds the object")));
                     }
                     let transform = components.iter().find(|(_, c)| *c == unity::TRANSFORM || *c == unity::RECT_TRANSFORM).map(|(c, _)| *c).ok_or_else(|| format!("{name}: GameObject {} without a Transform", g.name))?;
-                    nodes.insert(id, Node { name: g.name, active: g.active, components, transform });
+                    nodes.insert(id, Node { layer: g.layer, name: g.name, active: g.active, components, transform });
                 }
                 unity::TRANSFORM | unity::RECT_TRANSFORM => {
                     let t = data.reader(id).and_then(|mut r| unity::transform(&mut r)).ok_or_else(|| format!("{name}: unreadable Transform {path}"))?;

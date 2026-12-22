@@ -1,6 +1,6 @@
 # PCDS Enhanced
 
-[English](README.md) · [Deutsch](README.de.md) · **Français** · [Aperçu Windows 7](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.7) · [Aperçu Linux 7](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.7) · [Retours de test et questions](https://github.com/t8ls/pcds-enhanced/issues/9)
+[English](README.md) · [Deutsch](README.de.md) · **Français** · [Aperçu Windows 8](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.8) · [Aperçu Linux 8](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.8) · [Retours de test et questions](https://github.com/t8ls/pcds-enhanced/issues/9)
 
 PCDS Enhanced est un fork communautaire de [Planet Crafter Dedicated Server (PCDS)](https://github.com/perara/planet-crafter-dedicated-server). L’idée : retrouver la même partie entre amis sans attendre que la personne qui l’a lancée soit en ligne. Tant que le serveur tourne, chacun peut revenir dans le monde partagé.
 
@@ -19,11 +19,11 @@ Choisissez l’archive pour **la machine qui héberge le serveur**. Dans les deu
 
 | Solution | Pour démarrer |
 | --- | --- |
-| **Windows x64, ZIP portable natif** | [Aperçu Windows 7](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.7). Décompressez le ZIP dans un dossier où vous pouvez écrire et ouvrez `PCDS-Launcher.exe`. Sélectionnez le jeu installé via Steam et un dossier de données distinct. Créez un monde de test ou importez une copie JSON, puis lancez le serveur et copiez le code d’invitation. Sans WSL, Docker ni machine virtuelle. |
-| **Linux x86_64, version native** | [Aperçu Linux 7](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.7). Décompressez l’archive sur l’hôte Linux et lancez `bash pcds-setup.sh`. glibc 2.35 ou ultérieure ; service système facultatif. Voir le [guide Linux en anglais](INSTALL.md) ou [en allemand](INSTALL.de.md). |
+| **Windows x64, ZIP portable natif** | [Aperçu Windows 8](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.8). Décompressez le ZIP dans un dossier où vous pouvez écrire et ouvrez `PCDS-Launcher.exe`. Sélectionnez le jeu installé via Steam et un dossier de données distinct. Créez un monde de test ou importez une copie JSON, puis lancez le serveur et copiez le code d’invitation. Sans WSL, Docker ni machine virtuelle. |
+| **Linux x86_64, version native** | [Aperçu Linux 8](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.8). Décompressez l’archive sur l’hôte Linux et lancez `bash pcds-setup.sh`. glibc 2.35 ou ultérieure ; service système facultatif. Voir le [guide Linux en anglais](INSTALL.md) ou [en allemand](INSTALL.de.md). |
 | **Machine virtuelle de développement locale** | Elle sert au développement et aux tests isolés. Ce n’est pas un mode d’installation et elle n’est incluse dans aucune archive. Voir les [options de développement et d’hébergement (anglais)](docs/platforms-and-development.md). |
 
-**Prérequis Windows :** Windows x64, .NET Framework 4.8, l’environnement d’exécution Microsoft Visual C++ x64 et la bonne version du jeu dans votre bibliothèque Steam. Le ZIP ne contient ni fichiers du jeu ni DLL Valve. Le lanceur indique comment obtenir ou choisir localement la DLL Steamworks compatible. L’aperçu Windows 5 est destiné à la coopération via Steam, en premier plan, avec administration locale uniquement. Pas de plugins WASM tiers, de mise à jour à chaud Linux ni de connexion directe par IP. Voir le [guide de démarrage Windows (allemand)](packaging/windows/START-HERE.de.txt).
+**Prérequis Windows :** Windows x64, .NET Framework 4.8, l’environnement d’exécution Microsoft Visual C++ x64 et la bonne version du jeu dans votre bibliothèque Steam. Le ZIP ne contient ni fichiers du jeu ni DLL Valve. Le lanceur indique comment obtenir ou choisir localement la DLL Steamworks compatible. L’aperçu Windows 8 est destiné à la coopération via Steam, en premier plan, avec administration locale uniquement. Pas de plugins WASM tiers, de mise à jour à chaud Linux ni de connexion directe par IP. Voir le [guide de démarrage Windows (allemand)](packaging/windows/START-HERE.de.txt).
 
 Commencez par un monde de test neuf. Pour reprendre une partie existante, importez une **copie** JSON dans un dossier distinct et gardez l’original intact. Une sauvegarde importée n’est pas forcément réutilisable dans le jeu d’origine après avoir joué sur le serveur. [L’aperçu Linux 2](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.0-preview.2) reste disponible pour **TPC 2.208 / build Steam 27285103**.
 

@@ -37,6 +37,21 @@ fn wide(path: &Path) -> io::Result<Vec<u16>> {
     Ok(name)
 }
 
+// A competing replacement can briefly leave the destination pending deletion.
+// Retry only the atomic rename, with the same flushed file. Persistent locks and
+// ACL failures must still surface and leave the destination intact.
+fn retry_replace(mut replace: impl FnMut() -> io::Result<()>) -> io::Result<()> {
+    for delay_ms in [1, 2, 4, 8, 16, 32] {
+        match replace() {
+            Err(e) if matches!(e.raw_os_error(), Some(5 | 32 | 33)) => {
+                std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+            }
+            result => return result,
+        }
+    }
+    replace()
+}
+
 /// Save through an exclusive, unique sibling; do not clear or truncate the target on error.
 pub fn replace_file(path: &Path, bytes: &[u8], _unix_mode: u32) -> Result<(), String> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -63,14 +78,14 @@ fn replace_file_with_counter(path: &Path, bytes: &[u8], next: &AtomicU64) -> Res
     }).unwrap_or_else(|| Err(io::Error::new(io::ErrorKind::AlreadyExists, "no unused save staging path"))).map_err(err)?;
     let result = file.write_all(bytes).and_then(|_| file.sync_all());
     drop(file);
-    let result = result.and_then(|_| {
+    let result = result.and_then(|_| retry_replace(|| {
         // SAFETY: both UTF-16 paths are NUL-terminated and live through the call.
         if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) } == 0 {
             Err(io::Error::last_os_error())
         } else {
             Ok(())
         }
-    });
+    }));
     if let Err(e) = result {
         let _ = fs::remove_file(new);
         return Err(err(e));
@@ -82,6 +97,20 @@ fn replace_file_with_counter(path: &Path, bytes: &[u8], next: &AtomicU64) -> Res
 mod tests {
     use super::*;
     use std::io::{Read, Seek, SeekFrom};
+
+    #[test]
+    fn transient_replace_conflicts_are_retried_but_other_errors_are_immediate() {
+        let mut errors = [5, 32, 33].into_iter();
+        retry_replace(|| errors.next().map_or(Ok(()), |code| Err(io::Error::from_raw_os_error(code)))).unwrap();
+        assert_eq!(errors.next(), None);
+        let mut attempts = 0;
+        let error = retry_replace(|| {
+            attempts += 1;
+            Err(io::Error::from_raw_os_error(112))
+        }).unwrap_err();
+        assert_eq!(attempts, 1);
+        assert_eq!(error.raw_os_error(), Some(112));
+    }
 
     #[test]
     fn existing_staging_file_is_never_overwritten() {

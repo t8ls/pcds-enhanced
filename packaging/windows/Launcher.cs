@@ -27,7 +27,7 @@ static class Program {
 }
 sealed class Launcher : Form {
  const string Fingerprint = "4ebc5a11f68e91db";
- const string TablesFormat = "7";
+ const string TablesFormat = "8";
  const string SteamApiSha = "eb17909a76668cf9ae0b92a618a34a50f6c73d3a6787cb4dd8ce36a8b10bfb75";
  readonly string package = AppDomain.CurrentDomain.BaseDirectory;
  readonly TextBox game = new TextBox(), state = new TextBox(), log = new TextBox(), code = new TextBox();
@@ -234,19 +234,20 @@ static JavaScriptSerializer Json() { return new JavaScriptSerializer { MaxJsonLe
   try {return new FileStream(file,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);}
   catch(IOException e){throw new IOException("Der Datenordner wird bereits von einem anderen Launcher benutzt oder ist nicht beschreibbar.",e);}
  }
- static string ExistingText(string path) {
+ static string ExistingText(string path,int maxBytes=1024*1024) {
   PlainPath(path);
   try {
    using(var f=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read))
    using(var reader=new StreamReader(f,new UTF8Encoding(false,true),true)){
-    if(f.Length>1024*1024)throw new InvalidDataException("Konfigurationsdatei ist größer als 1 MB.");
+    if(f.Length>maxBytes)throw new InvalidDataException("Datei zu groß: "+Path.GetFileName(path));
     return reader.ReadToEnd();
    }
   } catch(FileNotFoundException){return null;} catch(DirectoryNotFoundException){return null;}
  }
- static Dictionary<string,object> ReadObject(string value) {
+ static Dictionary<string,object> ReadObject(string value,int maxChars=1024*1024) {
   if(value==null) return new Dictionary<string,object>(StringComparer.Ordinal);
-  var d=Json().DeserializeObject(value) as Dictionary<string,object>;
+  var parser=Json(); parser.MaxJsonLength=maxChars;
+  var d=parser.DeserializeObject(value) as Dictionary<string,object>;
   if(d==null) throw new InvalidDataException("Konfiguration muss ein JSON-Objekt sein.");
   return d;
  }
@@ -605,7 +606,7 @@ static JavaScriptSerializer Json() { return new JavaScriptSerializer { MaxJsonLe
   }finally{if(server==null){if(worldSession!=null){worldSession.Dispose();worldSession=null;}activeWorld=null;UpdateWorldLabel();}busy=false;Toggle();}
  }
  internal static string TablesDirectory(string folder) {
-  return Path.Combine(folder,"tables-"+Fingerprint+"-f"+TablesFormat);
+  return Path.Combine(folder,"tables-"+Fingerprint+"-f"+TablesFormat+"-links1");
  }
  internal static void CheckTables(string folder) {
   PlainPath(folder);
@@ -613,9 +614,23 @@ static JavaScriptSerializer Json() { return new JavaScriptSerializer { MaxJsonLe
    throw new InvalidOperationException("Die eingelesenen Spieldaten sind nicht der erwartete 2.210-Build.");
   if((ExistingText(Path.Combine(folder,"tables-format"))??"").Trim()!=TablesFormat)
    throw new InvalidOperationException("Die Spieltabellen haben nicht Format "+TablesFormat+". Der alte Spielstand wird nicht geändert.");
-  var scene=ReadObject(ExistingText(Path.Combine(folder,"scenes","Humble.json")));
-  var rows=Value(scene,"waterVolumes",null) as System.Collections.IEnumerable;
-  var water=rows==null ? new Dictionary<string,object>[0] : rows.Cast<object>().OfType<Dictionary<string,object>>().ToArray();
+  var counts=new Dictionary<string,int>{{"Prime",156},{"Humble",76},{"Selenea",11},{"Toxicity",142},{"Aqualis",52},{"Skeo",98},{"Magnetaris",145}};
+  var water=new Dictionary<string,object>[0];
+  foreach(var pair in counts) {
+   const int sceneLimit=2*1024*1024;
+   var scene=ReadObject(ExistingText(Path.Combine(folder,"scenes",pair.Key+".json"),sceneLimit),sceneLimit);
+   var rows=Value(scene,"waterSurfaces",null) as System.Collections.IEnumerable;
+   var surfaces=rows==null ? new Dictionary<string,object>[0] : rows.Cast<object>().OfType<Dictionary<string,object>>().ToArray();
+   if(surfaces.Length!=pair.Value || surfaces.Any(r=>!Object.Equals(Value(r,"ignoreForEnergyDetection",null),true) ||
+       !(Value(r,"box",null) is Dictionary<string,object>)))
+    throw new InvalidOperationException("Wasserflächen unvollständig für "+pair.Key+".");
+   if(pair.Key=="Magnetaris") {
+    var links=Value(scene,"linkedSpawns",null) as System.Collections.IEnumerable;
+    if(links==null || links.Cast<object>().OfType<Dictionary<string,object>>().Count()!=19)
+     throw new InvalidOperationException("Die 19 Szenenverknüpfungen für Magnetaris fehlen oder sind unvollständig.");
+   }
+   if(pair.Key=="Humble") water=surfaces;
+  }
   if(water.Count(HumbleIceMountain)!=1)
    throw new InvalidOperationException("Die dynamische Humble-Wasserfläche IceMountain fehlt oder ist nicht eindeutig.");
   if(water.Count(HumbleCrystalFields)!=1)

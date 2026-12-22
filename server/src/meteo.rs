@@ -160,6 +160,8 @@ fn planet_loaded(game: &mut Game) {
     game.ext.meteo.planet = Some(game.planet);
     let now = game.time;
     game.ext.meteo.asteroids.events.clear();
+    game.ext.meteo.asteroids.state = 0;
+    set_seed(game, 0);
     game.ext.meteo.asteroids.next_check = now;
     if game.ext.meteo.selected >= 0 {
         set_selected(game, -1);
@@ -663,7 +665,7 @@ pub(crate) mod tests {
             let e = g.data.asset(key).unwrap();
             between_stages(&g, reference(e, "startTerraformStage"), reference(e, "stopTerraformStage"))
         }).collect();
-        assert_eq!(eligible.len(), 14);
+        assert_eq!(eligible.len(), if g.net_data.game_version == "2.210" { 17 } else { 14 });
         assert_eq!(eligible.iter().filter(|key| g.data.asset(key).unwrap()["asteroidEventData"].is_string()).count(), 2);
         assert_eq!(num(singleton(&g, HANDLER), "eventChanceOnOneHundred"), 2.0);
         assert_eq!(g.ext.meteo.try_every, 20.0);
@@ -676,7 +678,7 @@ pub(crate) mod tests {
                 weather += 1;
                 if !g.ext.meteo.asteroids.events.is_empty() {
                     showers += 1;
-                    assert!([16, 20].contains(&g.ext.meteo.selected), "ordinary basic-ore showers");
+                    assert_eq!(g.ext.meteo.events[g.ext.meteo.selected as usize], "MeteoEventData:MeteoEvent-BasicOresFullRed", "ordinary basic-ore showers");
                     assert_eq!(var(&g, HANDLER, "_selectedDataMeteoEventIndex"), enc::int(g.ext.meteo.selected));
                     assert_eq!(var(&g, HANDLER, "_asteroidReferenceClient"), enc::ulong(7));
                     assert_eq!(var(&g, HANDLER, "_asteroidReferencePosition"), vec3(position));
@@ -750,18 +752,24 @@ pub(crate) mod tests {
         assert_eq!(got, [1, 270369, 67634689]);
     }
 
+    fn basic_ore_index(g: &Game) -> i32 {
+        g.ext.meteo.events.iter().position(|k| k == "MeteoEventData:MeteoEvent-BasicOresFullRed").unwrap() as i32
+    }
+
     #[test]
     fn meteo_events_follow_the_planet_lists() {
         let Some(mut g) = game() else { return };
-        assert_eq!(g.ext.meteo.events.len(), 16 + 4 * 2 + 4);
-        assert_eq!(g.ext.meteo.original_count, 24);
-        assert_eq!(g.ext.meteo.events[16], "MeteoEventData:MeteoEvent-BasicOresFullRed");
+        let ordinary = if g.net_data.game_version == "2.210" { 20 } else { 16 };
+        assert_eq!(g.ext.meteo.events.len(), ordinary + 4 * 2 + 4);
+        assert_eq!(g.ext.meteo.original_count, ordinary + 8);
+        assert_eq!(basic_ore_index(&g), ordinary as i32);
         assert_eq!(var(&g, HANDLER, "_selectedDataMeteoEventIndex"), enc::int(-1));
         assert!(g.save.messages.iter().any(|m| m["stringId"] == "Message_YouAreAConvict"), "default message");
         // A launched event sets the seed, time and index, starts its asteroids and ends on time.
         g.time = crate::clock::GameTime::at(100.0);
-        launch_specific(&mut g, 16, Some([1.0, 2.0, 3.0]));
-        assert_eq!(g.ext.meteo.selected, 16);
+        let ore = basic_ore_index(&g);
+        launch_specific(&mut g, ore, Some([1.0, 2.0, 3.0]));
+        assert_eq!(g.ext.meteo.selected, ore);
         assert_eq!(var(&g, HANDLER, "_asteroidReferencePosition"), vec3([1.0, 2.0, 3.0]));
         assert_eq!(var(&g, HANDLER, "_timeNewMeteoSet"), enc::double(100.0));
         let seed = g.ext.meteo.seed;
@@ -792,7 +800,8 @@ pub(crate) mod tests {
             g.net.objects.get_mut(&player).unwrap().position = at;
         };
         let reference = |g: &Game| (var(g, HANDLER, "_asteroidReferenceClient"), var(g, HANDLER, "_asteroidReferencePosition"));
-        launch_specific(&mut g, 16, None);
+        let ore = basic_ore_index(&g);
+        launch_specific(&mut g, ore, None);
         hand_over_reference(&mut g);
         assert_eq!(reference(&g), (enc::ulong(0), vec3([0.0; 3])), "nobody online");
         join(&mut g, 7, [10.0, 20.0, 30.0]);
@@ -818,14 +827,15 @@ pub(crate) mod tests {
         send_something_in_space(&mut g, rocket, [5.0, 6.0, 7.0]);
         assert_eq!(g.ext.meteo.queue, vec![("MeteoEventData:SpaceEvent-MossSpread".to_string(), Some([5.0, 6.0, 7.0]))]);
         try_to_launch(&mut g);
-        assert_eq!(g.ext.meteo.selected, 26, "the first matching entry of _meteoEvents");
+        assert_eq!(g.ext.meteo.selected, g.ext.meteo.original_count as i32 + 2, "the first matching entry of _meteoEvents");
         assert!(g.ext.meteo.queue.is_empty());
     }
 
     #[test]
     fn travel_reloads_the_planet_lists() {
         let Some(mut g) = game() else { return };
-        launch_specific(&mut g, 16, None);
+        let ore = basic_ore_index(&g);
+        launch_specific(&mut g, ore, None);
         g.planet = g.net_data.planet_index("Aqualis").unwrap();
         tick(&mut g);
         assert_eq!(g.ext.meteo.selected, -1, "InitMeteoHandler stops the running event");
