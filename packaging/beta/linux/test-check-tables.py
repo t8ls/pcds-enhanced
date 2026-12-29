@@ -25,6 +25,7 @@ class WaterTablesCheck(unittest.TestCase):
                 {"ignoreForEnergyDetection": True, "box": {}} for _ in range(count)
             ]}
             if planet == "Magnetaris":
+                scene["lightningZones"] = [{} for _ in range(12)]
                 scene["linkedSpawns"] = [{"source": i + 1} for i in range(19)]
                 self.magnetaris = scene
             self.write_json(f"scenes/{planet}.json", scene)
@@ -56,6 +57,13 @@ class WaterTablesCheck(unittest.TestCase):
             result = self.check()
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("Magnetaris: linkedSpawns", result.stderr)
+
+    def test_missing_lightning_zone(self):
+        self.magnetaris["lightningZones"].pop()
+        self.write_json("scenes/Magnetaris.json", self.magnetaris)
+        result = self.check()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Magnetaris: lightningZones", result.stderr)
 
     def test_valid_surfaces(self):
         result = self.check()
