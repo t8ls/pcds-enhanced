@@ -2,8 +2,10 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
+import tempfile
 
 
 SERVER = Path(__file__).resolve().parents[1] / "server"
@@ -43,9 +45,18 @@ def main():
                 steam = directory
     if not binary or not steam:
         sys.exit(f"Cargo did not report both the pcds test binary and {library}.")
-    # Only the test process needs this search path. Never package the library.
-    key = "PATH" if os.name == "nt" else "LD_LIBRARY_PATH"
-    env[key] = os.pathsep.join(filter(None, (str(steam), env.get(key))))
+    if os.name == "nt":
+        # Windows can restrict DLL lookup to the executable's directory. Keep both
+        # files together for this run only, away from the distributable binary.
+        with tempfile.TemporaryDirectory(dir=Path(binary).parent) as tmp:
+            shutil.copyfile(steam / library, Path(tmp) / library)
+            test = shutil.copyfile(binary, Path(tmp) / "pcds-test.exe")
+            return run_checks(test, env)
+    env["LD_LIBRARY_PATH"] = os.pathsep.join(filter(None, (str(steam), env.get("LD_LIBRARY_PATH"))))
+    return run_checks(binary, env)
+
+
+def run_checks(binary, env):
     listed = subprocess.check_output([binary, "--list"], cwd=SERVER, env=env, text=True).splitlines()
     for name in CHECKS:
         if listed.count(name + ": test") != 1:
