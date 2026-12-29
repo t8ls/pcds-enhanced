@@ -844,18 +844,30 @@ mod tests {
     #[test]
     fn wrecks_generate_what_the_game_generates_from_the_seed() {
         let Some(mut g) = crate::planets::tests::game() else { return };
-        // The real game (2.103) generating a wreck of each size from a save, one after the other
-        // (the prefabs' ignore flags carry over): how many objects it spawned, the first two and
-        // the last, in order.
-        let real = [
-            (0, 5, [2000.0, 50.0, 2000.0], 61, [[1992.75, 49.996002, 2039.445], [1992.75, 49.996002, 2044.995], [2018.61, 50.0, 2057.13]]),
-            (1, 17, [-1500.0, 50.0, 2500.0], 90, [[-1524.1422, 46.32, 2588.7944], [-1511.3379, 52.91, 2586.945], [-1526.06, 44.896, 2561.16]]),
-            (2, 33, [2500.0, 50.0, -1500.0], 102, [[2592.2332, 50.52, -1470.9714], [2596.47, 50.52, -1459.47], [2572.0, 64.0, -1394.5]]),
+        // Keep the 2.103 in-game samples and generate in order (prefab flags carry over).
+        // The 2.210 regression counts come from selected slots after applying the
+        // exported group limits. Future builds must still match until reviewed.
+        let legacy = g.net_data.game_version == "2.103";
+        let cases = [
+            (0, 5, [2000.0, 50.0, 2000.0], 61, 60, [10, 4, 0, 0], [[1992.75, 49.996002, 2039.445], [1992.75, 49.996002, 2044.995], [2018.61, 50.0, 2057.13]]),
+            (1, 17, [-1500.0, 50.0, 2500.0], 90, 89, [19, 8, 1, 0], [[-1524.1422, 46.32, 2588.7944], [-1511.3379, 52.91, 2586.945], [-1526.06, 44.896, 2561.16]]),
+            (2, 33, [2500.0, 50.0, -1500.0], 102, 102, [26, 12, 0, 1], [[2592.2332, 50.52, -1470.9714], [2596.47, 50.52, -1459.47], [2572.0, 64.0, -1394.5]]),
         ];
-        for (index, seed, position, count, samples) in real {
+        for (index, seed, position, original, current, expected_groups, samples) in cases {
+            let count = if legacy { original } else { current };
             let made = generate::generate_now(&mut g, index, seed, position, [0.0, 0.0, 0.0, 1.0]);
-            let spawned: Vec<[f32; 3]> = made.iter().filter(|id| g.wos[*id].net.is_some()).map(|id| g.wos[id].position).collect();
-            assert_eq!(spawned.len(), count, "wreck {index}");
+            let networked: Vec<_> = made.iter().map(|id| &g.wos[id]).filter(|wo| wo.net.is_some()).collect();
+            let spawned: Vec<_> = networked.iter().map(|wo| wo.position).collect();
+            let version = &g.net_data.game_version;
+            println!("{version}: wreck {index}, seed {seed}, {} network objects", spawned.len());
+            assert_eq!(spawned.len(), count, "{version}: wreck {index}, seed {seed}");
+            assert_eq!(networked.iter().map(|wo| wo.id).collect::<std::collections::HashSet<_>>().len(), count);
+            if !legacy {
+                // Include uncapped slots. Their objects also have to survive generation.
+                let groups = ["ProceduralWreckContainer1", "ProceduralWreckSafe", "WreckEntryLocked1", "WreckEntryLocked2"];
+                let actual = groups.map(|name| networked.iter().filter(|wo| g.data.groups[wo.group].id == name).count());
+                assert_eq!(actual, expected_groups, "{version}: wreck {index}, seed {seed}, {groups:?}");
+            }
             let close = |a: [f32; 3], b: [f32; 3]| (0..3).all(|i| (a[i] - b[i]).abs() < 0.001);
             assert!(close(spawned[0], samples[0]) && close(spawned[1], samples[1]) && close(spawned[count - 1], samples[2]), "wreck {index}: {:?}", &spawned[..2]);
             // What the containers hold is generated with them.

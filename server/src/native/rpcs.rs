@@ -353,7 +353,15 @@ mod tests {
         let rpcs = rpcs(&asm).unwrap();
         let by_name = |n: &str| rpcs.values().find(|r| r["name"] == n).unwrap_or_else(|| panic!("no {n}"));
         assert_eq!(by_name("NetworkTransform.SetStateServerRpc")["to"], "server");
-        assert_eq!(by_name("NetworkAnimator.SendAnimStateServerRpc")["args"][0]["enc"], "serializable");
+        // Netcode moved "Server" in the method name. Both layouts carry the same message.
+        let animator = "NetworkAnimator.SendServerAnimStateRpc";
+        let state = if rpcs.values().any(|r| r["name"] == animator) {
+            by_name(animator)
+        } else {
+            by_name("NetworkAnimator.SendAnimStateServerRpc")
+        };
+        assert_eq!(state["to"], "server");
+        assert_eq!(state["args"][0]["enc"], "serializable");
         assert_eq!(by_name("WorldInstanceHandler.SetAndOpenWorldInstanceSceneServerRpc")["args"][0]["enc"], "extension");
         assert_eq!(by_name("MessagesHandler.MarkAsReadServerRpc")["args"][0]["fields"], json!(["bool", "pad1", "pad1", "pad1", "int"]));
         assert_eq!(by_name("GeneticTraitHandler.CreateNewTraitWorldObjectServerRpc")["args"][0]["fields"], json!(["int", "Color", "int"]));
