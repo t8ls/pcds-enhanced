@@ -424,10 +424,14 @@ mod tests {
         };
         let small = encode(&water);
         water.planets.get_mut("Prime").unwrap().extend((2..500).map(|i| lake(i as f32)));
-        assert_eq!(encode(&water), small);
-        let index: Water = crate::bincodec::from_slice(&small).unwrap();
-        assert_eq!(index.planets.len(), 2);
-        assert!(index.planets["Prime"].is_empty() && index.planets["Humble"].is_empty());
+        let large = encode(&water);
+        // The map's iteration order is unspecified. Check both its size and its contents.
+        assert_eq!(large.len(), small.len());
+        for bytes in [&small, &large] {
+            let index: Water = crate::bincodec::from_slice(bytes).unwrap();
+            assert_eq!(index.planets.len(), 2);
+            assert!(index.planets["Prime"].is_empty() && index.planets["Humble"].is_empty());
+        }
         assert_eq!(water.planets["Prime"].len(), 499);
     }
 
