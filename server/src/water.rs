@@ -46,12 +46,25 @@ struct Anchor {
     level: f32,
 }
 
-pub(crate) fn refresh(game: &mut Game) {
-    for planet in game.ext.water.planets.keys().cloned().collect::<Vec<_>>() {
-        let fresh = load(game, &planet);
-        game.ext.water.planets.insert(planet, fresh);
+impl Water {
+    /// Format 8 already reloads every cached planet on restore. Keep the keys in
+    /// the same map, with empty lists instead of a second copy of the scene data.
+    /// The live cache stays intact even if writing the snapshot fails.
+    pub(crate) fn snapshot_index(&self) -> Self {
+        Self {
+            planets: self.planets.keys().map(|p| (p.clone(), Vec::new())).collect(),
+            ..Self::default()
+        }
     }
-    game.ext.water.anchors.clear();
+
+    /// Use the receiving bank's tables for both old full caches and new indices.
+    /// Anchors contain scene-local indices and are always rebuilt on demand.
+    pub(crate) fn rebuilt(&self, game: &Game) -> Self {
+        Self {
+            planets: self.planets.keys().map(|p| (p.clone(), load(game, p))).collect(),
+            ..Self::default()
+        }
+    }
 }
 
 const SAVED_BASINS: &str = "pcdsWaterBasins";
@@ -390,18 +403,40 @@ pub(crate) fn surface_hit(game: &mut Game, origin: [f32; 3], distance: f32) -> O
 mod tests {
     use super::*;
 
+    fn lake(y: f32) -> Volume {
+        Volume {
+            local_center: [0.0; 3], half: [20.0, 1.0, 20.0],
+            local_rotation: [0.0, 0.0, 0.0, 1.0], root_position: [100.0, y - 1.0, 100.0],
+            root_rotation: [0.0, 0.0, 0.0, 1.0], positioning: Doc::Null, active: true,
+            activators: Doc::Null, ignored: true, story: None,
+        }
+    }
+
+    #[test]
+    fn snapshot_index_cost_depends_on_planets_not_volume_count() {
+        let mut water = Water::default();
+        water.planets.insert("Prime".into(), vec![lake(1.0)]);
+        water.planets.insert("Humble".into(), Vec::new());
+        let encode = |w: &Water| {
+            let mut bytes = Vec::new();
+            crate::bincodec::append(&w.snapshot_index(), &mut bytes).unwrap();
+            bytes
+        };
+        let small = encode(&water);
+        water.planets.get_mut("Prime").unwrap().extend((2..500).map(|i| lake(i as f32)));
+        assert_eq!(encode(&water), small);
+        let index: Water = crate::bincodec::from_slice(&small).unwrap();
+        assert_eq!(index.planets.len(), 2);
+        assert!(index.planets["Prime"].is_empty() && index.planets["Humble"].is_empty());
+        assert_eq!(water.planets["Prime"].len(), 499);
+    }
+
     #[test]
     fn fast_rise_requires_a_known_basin_and_snapshot_reloads_scene_geometry() {
         let Some(mut g) = crate::machines::tests::game() else { return };
         let key = g.planet_id().to_owned();
         let pos = [100.0, 100.0, 100.0];
         let id = crate::machines::tests::build(&mut g, "AlgaeGenerator1", pos);
-        let lake = |y: f32| Volume {
-            local_center: [0.0; 3], half: [20.0, 1.0, 20.0],
-            local_rotation: [0.0, 0.0, 0.0, 1.0], root_position: [100.0, y - 1.0, 100.0],
-            root_rotation: [0.0, 0.0, 0.0, 1.0], positioning: Doc::Null, active: true,
-            activators: Doc::Null, ignored: true, story: None,
-        };
         g.ext.water.planets.insert(key.clone(), vec![lake(109.25)]);
         forget(&mut g, id);
         assert!(floater_level(&mut g, id).is_none());

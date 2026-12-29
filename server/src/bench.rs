@@ -1390,6 +1390,8 @@ mod budget {
         join(&mut g, 90, "Joiner");
         let joined: usize = g.net.out.iter().filter(|(to, _, _)| *to == crate::net::Target::Only(90)).map(|(_, _, b)| b.len()).sum();
         let per = |bytes: usize| bytes as f64 / objects as f64;
+        println!("{}: {objects} objects, {snapshot} snapshot bytes ({:.2}/object), {save} save bytes, {joined} join bytes",
+                 g.net_data.game_version, per(snapshot));
         assert!(per(snapshot) <= 300.0, "a snapshot is {:.0} bytes per world object, the budget is 300 (docs/performance.md)", per(snapshot));
         assert!(per(save) <= 100.0, "a save is {:.0} bytes per world object, the budget is 100 (docs/performance.md)", per(save));
         assert!(per(joined) <= 24.0, "a join sends {:.0} bytes per world object, the budget is 24 (docs/performance.md)", per(joined));

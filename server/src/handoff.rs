@@ -169,7 +169,7 @@ fn encode(g: &mut Game, cpu: &mut [f64; KINDS]) -> Result<Vec<(u8, usize, Vec<u8
         let (kind, entries, mut out) = match t {
             Task::Rest => (REST, 1, Vec::with_capacity(1 << 20)),
             Task::Machines => (MACHINES, 1, Vec::with_capacity(1 << 20)),
-            Task::Water => (WATER, 1, Vec::with_capacity(1 << 18)),
+            Task::Water => (WATER, 1, Vec::with_capacity(128)),
             Task::Wos(r) => (WOS, r.len(), Vec::with_capacity(CHUNK * 224)),
             Task::Inventories(r) => (INVENTORIES, r.len(), Vec::with_capacity(CHUNK * 64)),
             Task::NetObjects(r) => (NET_OBJECTS, r.len(), Vec::with_capacity(CHUNK * 256)),
@@ -177,7 +177,7 @@ fn encode(g: &mut Game, cpu: &mut [f64; KINDS]) -> Result<Vec<(u8, usize, Vec<u8
         match t {
             Task::Rest => crate::bincodec::append(game, &mut out),
             Task::Machines => crate::bincodec::append(machines, &mut out),
-            Task::Water => crate::bincodec::append(water, &mut out),
+            Task::Water => crate::bincodec::append(&water.snapshot_index(), &mut out),
             Task::Wos(r) => crate::bincodec::append(&wos[r.clone()], &mut out),
             Task::Inventories(r) => crate::bincodec::append(&inventories[r.clone()], &mut out),
             Task::NetObjects(r) => crate::bincodec::append(&objects.as_slice().get_range(r.clone()).ok_or("network objects range")?.iter().collect::<Vec<_>>(), &mut out),
@@ -431,7 +431,7 @@ pub fn restore_timed(net_data: NetData, data: GameData, spec: Spec, snapshot: &[
     g.net.spec = spec;
     g.scenes = scenes;
     // Layer geometry is derived from the current tables, including after a hot update.
-    crate::water::refresh(&mut g);
+    g.ext.water = g.ext.water.rebuilt(&g);
     g.rebuild_holders();
     crate::meteo::explode::recount(&mut g);
     crate::logistics::restore_controls(&mut g);
@@ -540,6 +540,8 @@ pub fn verify(g: &Game, snapshot: &[u8]) -> Result<(), String> {
     // Through the text, as the restored game below: a float is its shortest text, not its f64.
     let mut decoded = decode(body, &mut Vec::new())?;
     restore_settings(&mut decoded, head)?;
+    // Compare the actual restored geometry with what the snapshot's keys imply.
+    decoded.ext.water = decoded.ext.water.rebuilt(g);
     let mut sent: Value = serde_json::from_str(&serde_json::to_string(&decoded).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     let mut restored: Value = serde_json::from_str(&serde_json::to_string(g).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     state(&mut sent);
@@ -555,6 +557,40 @@ pub fn verify(g: &Game, snapshot: &[u8]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use crate::game::{test_game, tests::{join, save}};
+
+    #[test]
+    fn water_index_and_full_format_8_cache_restore_the_same_scene() {
+        let Some(mut g) = test_game(save()) else { return };
+        assert!(crate::water::known(&mut g));
+        let mut full = Vec::new();
+        crate::bincodec::append(&g.ext.water, &mut full).unwrap();
+        let compact = super::snapshot(&mut g).unwrap();
+        let water_bytes = super::part_sizes(&compact)[super::WATER as usize];
+        assert!(water_bytes < 128 && water_bytes < full.len(), "water index {water_bytes}, full {}", full.len());
+        let mut live = Vec::new();
+        crate::bincodec::append(&g.ext.water, &mut live).unwrap();
+        assert_eq!(live, full, "taking a snapshot must leave the live cache intact");
+
+        // Recreate the previous writer's WATER part using its unchanged binary layout.
+        let mut old = compact.clone();
+        let start = old.iter().position(|&b| b == b'\n').unwrap() + 1;
+        let n = u32::from_le_bytes(old[start..start + 4].try_into().unwrap()) as usize;
+        let mut offset = start + 4 + 13 * n;
+        for row in old[start + 4..offset].chunks_exact_mut(13) {
+            if row[0] == super::WATER {
+                row[5..].copy_from_slice(&(full.len() as u64).to_le_bytes());
+                break;
+            }
+            offset += u64::from_le_bytes(row[5..].try_into().unwrap()) as usize;
+        }
+        old.splice(offset..offset + water_bytes, full);
+        for bytes in [&old, &compact] {
+            let (n, d, s, scenes) = crate::game::test_tables().unwrap();
+            let mut back = super::restore(n, d, s, bytes, scenes).unwrap();
+            super::verify(&back, bytes).unwrap();
+            assert_eq!(crate::water::underwater_boxes(&mut back), crate::water::underwater_boxes(&mut g));
+        }
+    }
 
     /// A snapshot whose clock is 1e20 seconds old is refused with an error; it panicked.
     #[test]
