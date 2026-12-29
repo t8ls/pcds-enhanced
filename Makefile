@@ -20,11 +20,11 @@
 
 SHELL := /bin/bash
 MANIFEST := --manifest-path server/Cargo.toml
-RELEASE := server/target/release
+RELEASE := $(or $(CARGO_TARGET_DIR),server/target)/release
 # On a shared host, heavy commands run in agent-run's slice on 8 cores; elsewhere (CI) as they are.
 LIMIT := $(if $(shell command -v agent-run),agent-run planetcrafter --cpus 8 --)
 # libsteam_api.so in the steamworks crate's build output (shell, so it is looked up after the build).
-STEAM_LIB_DIR := $$(dirname "$$(ls -t $(RELEASE)/build/steamworks-sys-*/out/libsteam_api.so | head -1)")
+STEAM_LIB_DIR := $$(dirname "$$(ls -t $(RELEASE)/build/steamworks-sys{-,/}*/out/libsteam_api.so 2>/dev/null | head -1)")
 VERSION ?= v$(shell sed -n 's/^version = "\(.*\)"/\1/p' server/Cargo.toml | head -1)
 DIST := pcds-$(VERSION)-linux-x86_64
 IMAGE ?= planet-crafter-dedicated-server
@@ -37,6 +37,9 @@ PLAYERS ?= 4
 build:
 	$(LIMIT) cargo build $(MANIFEST) --release --locked
 	cp "$(STEAM_LIB_DIR)/libsteam_api.so" $(RELEASE)/libsteam_api.so.new && mv -f $(RELEASE)/libsteam_api.so.new $(RELEASE)/libsteam_api.so
+	@if [[ -n "$$PCDS_TEST_DATA" && "$$PCDS_TEST_DATA" != none ]]; then \
+		$(LIMIT) python3 scripts/check-game-regressions.py; \
+	else echo "Game regressions skipped (set PCDS_TEST_DATA to a local table export)."; fi
 
 install: build
 	mkdir -p $(HOME)/.local/bin

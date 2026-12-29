@@ -9,6 +9,10 @@ if ($env:VSCMD_ARG_TGT_ARCH -ne 'x64' -or -not (Get-Command link.exe -ErrorActio
     throw 'Run this script in the Visual Studio 2022 x64 Native Tools prompt.'
 }
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
+$checkTables = $env:PCDS_TEST_DATA -and $env:PCDS_TEST_DATA -ne 'none'
+if ($checkTables) {
+    $env:PCDS_TEST_DATA = (Resolve-Path -LiteralPath $env:PCDS_TEST_DATA -ErrorAction Stop).Path
+}
 $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
 if (Test-Path -LiteralPath $path) { throw 'Choose a fresh output directory.' }
 if ($path.StartsWith($root.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
@@ -45,6 +49,14 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Could not verify pinned Rust toolchain.' }
     & cargo @args
     if ($LASTEXITCODE -ne 0) { throw "Native build failed (exit $LASTEXITCODE)." }
+    if ($checkTables) {
+        $checkArgs = @('--target','x86_64-pc-windows-msvc','-j',"$Jobs")
+        if ($Offline) { $checkArgs += '--offline' }
+        & python (Join-Path $root 'scripts/check-game-regressions.py') @checkArgs
+        if ($LASTEXITCODE -ne 0) { throw 'Snapshot or wreck regression check failed.' }
+    } else {
+        Write-Host 'Game regressions skipped (set PCDS_TEST_DATA to a local table export).'
+    }
     $binary = Join-Path $targetDir 'x86_64-pc-windows-msvc/release/pcds.exe'
     Get-FileHash -Algorithm SHA256 -LiteralPath $binary
     Write-Host 'Do not package the build output directory: only the verified executable belongs in the ZIP.'

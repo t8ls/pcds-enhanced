@@ -33,6 +33,38 @@ do not run a second copy on a live world. Keep Windows admin on loopback and lea
 plugins out of preview fixtures. Debug plugin tests require the separately documented
 `portable-dispatch` feature; they are not acceptance for the default release executable.
 
+## Snapshot and wreck checks for each game build
+
+Set `PCDS_TEST_DATA` to an absolute path containing tables exported locally from the
+target game. With that variable set, both `make build` and
+`packaging/windows/build-runtime.ps1` run five focused tests before reporting
+success. Use Python 3 (`python3` on Linux, `python` on Windows). The runner locates
+the test binary and Steam library in Cargo's build messages. It keeps both in the
+build tree. No game files need to be uploaded.
+
+To check an existing build from the repository root, run
+`python3 scripts/check-game-regressions.py` on Linux or
+`python scripts/check-game-regressions.py --target x86_64-pc-windows-msvc` on Windows.
+This explicit command fails on missing data or a missing test. The normal build
+reports a skip when the variable is unset or set to `none`. For release testing,
+require a run with all five checks passing. CI without game files still tests
+that adding water volumes leaves the encoded index size unchanged.
+
+The snapshot check measures the entire snapshot on the 400-building world.
+The limits remain 300 bytes per object for the snapshot, 100 for a save and 24
+for a join. Format 8 keeps the cached planet names and reloads their water geometry
+from the receiving server's scene tables. The compatibility test restores both
+the full-cache and compact representations.
+
+The three sequential wrecks use seeds 5, 17 and 33. The original 2.103 game
+measurements were 61, 90 and 102 network objects. The 2.210 server regression
+baseline is 60, 89 and 102. It was checked by counting selected slots and applying
+the exported group limits, including exemptions. The three position samples per
+wreck still match the original measurements. A direct 2.210 client comparison
+is outstanding. Later builds are checked against the same strict counts, container,
+safe and door totals, and positions. If they change, inspect the new tables and
+compare with the game before adding another reference.
+
 ## Unit tests
 
 `cargo test --release` in `server/` (the `release` profile is the one the server ships with, and the
