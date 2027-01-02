@@ -1,20 +1,22 @@
 # The Planet Crafter · Servidor dedicado – PCDS Enhanced
 
-[![PCDS Enhanced 0.9.2.5 Beta 5](packaging/windows/launcher-beta5.png)](https://github.com/t8ls/pcds-enhanced/releases/latest)
+[![PCDS Enhanced 0.9.2.6 Beta 6](packaging/windows/launcher-beta6.png)](https://github.com/t8ls/pcds-enhanced/releases/latest)
 
-**[PCDS Enhanced 0.9.2.5 Beta 5](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.2-beta.5)** · [Site do projeto](https://t8ls.github.io/pcds-enhanced/pt-br/) · [Versão mais recente](https://github.com/t8ls/pcds-enhanced/releases/latest) · [Relatar problema](https://github.com/t8ls/pcds-enhanced/issues/new)
+**[PCDS Enhanced 0.9.2.6 Beta 6](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.2-beta.6)** · [Site do projeto](https://t8ls.github.io/pcds-enhanced/pt-br/) · [Versão mais recente](https://github.com/t8ls/pcds-enhanced/releases/latest) · [Relatar problema](https://github.com/t8ls/pcds-enhanced/issues/new)
 
 [English](README.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · **Português (Brasil)** · [Polski](README.pl.md) · [Русский](README.ru.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
 
 [Windows x64 ZIP](https://github.com/t8ls/pcds-enhanced/releases/latest/download/pcds-enhanced-windows-x64.zip) · [Linux x86_64 ZIP](https://github.com/t8ls/pcds-enhanced/releases/latest/download/pcds-enhanced-linux-x86_64.zip) · [Somas de verificação](https://github.com/t8ls/pcds-enhanced/releases/latest/download/SHA256SUMS)
 
-**0.9.2.5 Beta 5** · Qualquer jogador pode chamar de volta os drones de todos os planetas pela estação. `!pcds drones` mostra o total por nível. Pedidos prioritários podem assumir tarefas ainda sem drone. Reabra a lista de teletransportadores para ver a nova ordem.
+**0.9.2.6 Beta 6** · Bibliotecas HTTP e TLS atualizadas. A jogabilidade e os formatos de salvamento permanecem iguais.
+
+Qualquer jogador pode chamar de volta os drones de todos os planetas pela estação. `!pcds drones` mostra o total por nível. Pedidos prioritários podem assumir tarefas ainda sem drone. Reabra a lista de teletransportadores para ver a nova ordem.
 
 [Docker Compose](docs/COMPOSE.md) · Windows Launcher → Opções do servidor → Alcance da fabricação auto. (×) (1–10). Padrão 1×. Com 2×, o fabricante automático e a incubadora T2 alcançam 40 m e a plataforma de lançamento T2 alcança 30 m. O círculo no jogo não muda.
 
 Hospede um mundo compartilhado de The Planet Crafter no Windows ou Linux. Enquanto o servidor estiver ativo, seus amigos podem entrar pelo Steam mesmo quando você estiver offline.
 
-**The Planet Crafter 2.210 · Versão Steam 27444506 · PCDS 0.9.2-beta.5**
+**The Planet Crafter 2.210 · Versão Steam 27444506 · PCDS 0.9.2-beta.6**
 
 **Magnetaris**
 

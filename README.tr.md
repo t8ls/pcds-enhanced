@@ -1,20 +1,22 @@
 # The Planet Crafter · Özel sunucu – PCDS Enhanced
 
-[![PCDS Enhanced 0.9.2.5 Beta 5](packaging/windows/launcher-beta5.png)](https://github.com/t8ls/pcds-enhanced/releases/latest)
+[![PCDS Enhanced 0.9.2.6 Beta 6](packaging/windows/launcher-beta6.png)](https://github.com/t8ls/pcds-enhanced/releases/latest)
 
-**[PCDS Enhanced 0.9.2.5 Beta 5](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.2-beta.5)** · [Proje sitesi](https://t8ls.github.io/pcds-enhanced/tr/) · [Son sürüm](https://github.com/t8ls/pcds-enhanced/releases/latest) · [Sorun bildir](https://github.com/t8ls/pcds-enhanced/issues/new)
+**[PCDS Enhanced 0.9.2.6 Beta 6](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.2-beta.6)** · [Proje sitesi](https://t8ls.github.io/pcds-enhanced/tr/) · [Son sürüm](https://github.com/t8ls/pcds-enhanced/releases/latest) · [Sorun bildir](https://github.com/t8ls/pcds-enhanced/issues/new)
 
 [English](README.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Polski](README.pl.md) · [Русский](README.ru.md) · [Italiano](README.it.md) · **Türkçe** · [日本語](README.ja.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
 
 [Windows x64 ZIP](https://github.com/t8ls/pcds-enhanced/releases/latest/download/pcds-enhanced-windows-x64.zip) · [Linux x86_64 ZIP](https://github.com/t8ls/pcds-enhanced/releases/latest/download/pcds-enhanced-linux-x86_64.zip) · [Sağlama toplamları](https://github.com/t8ls/pcds-enhanced/releases/latest/download/SHA256SUMS)
 
-**0.9.2.5 Beta 5** · Her oyuncu istasyondan tüm gezegenlerdeki dronları geri çağırabilir. `!pcds drones` her seviyedeki dron sayısını gösterir. Yüksek öncelikli talepler atanmamış işleri devralabilir. Yeni sıralamayı görmek için ışınlayıcı listesini yeniden açın.
+**0.9.2.6 Beta 6** · HTTP ve TLS kitaplıkları güncellendi. Oynanış ve kayıt biçimleri değişmedi.
+
+Her oyuncu istasyondan tüm gezegenlerdeki dronları geri çağırabilir. `!pcds drones` her seviyedeki dron sayısını gösterir. Yüksek öncelikli talepler atanmamış işleri devralabilir. Yeni sıralamayı görmek için ışınlayıcı listesini yeniden açın.
 
 [Docker Compose](docs/COMPOSE.md) · Windows Launcher → Sunucu ayarları → Otomatik üretim menzili (×) (1–10). Varsayılan 1×. 2× seçildiğinde otomatik üretici ve T2 kuluçka makinesi 40 m, T2 fırlatma platformu 30 m uzağa erişir. Oyundaki daire değişmez.
 
 Windows veya Linux üzerinde ortak bir The Planet Crafter dünyası kurun. Sunucu çalıştığı sürece siz çevrimdışıyken bile arkadaşlarınız Steam üzerinden katılabilir.
 
-**The Planet Crafter 2.210 · Steam derlemesi 27444506 · PCDS 0.9.2-beta.5**
+**The Planet Crafter 2.210 · Steam derlemesi 27444506 · PCDS 0.9.2-beta.6**
 
 **Magnetaris**
 

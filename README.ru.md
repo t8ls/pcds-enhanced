@@ -1,20 +1,22 @@
 # The Planet Crafter · Выделенный сервер – PCDS Enhanced
 
-[![PCDS Enhanced 0.9.2.5 Beta 5](packaging/windows/launcher-beta5.png)](https://github.com/t8ls/pcds-enhanced/releases/latest)
+[![PCDS Enhanced 0.9.2.6 Beta 6](packaging/windows/launcher-beta6.png)](https://github.com/t8ls/pcds-enhanced/releases/latest)
 
-**[PCDS Enhanced 0.9.2.5 Beta 5](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.2-beta.5)** · [Сайт проекта](https://t8ls.github.io/pcds-enhanced/ru/) · [Последняя версия](https://github.com/t8ls/pcds-enhanced/releases/latest) · [Сообщить о проблеме](https://github.com/t8ls/pcds-enhanced/issues/new)
+**[PCDS Enhanced 0.9.2.6 Beta 6](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.2-beta.6)** · [Сайт проекта](https://t8ls.github.io/pcds-enhanced/ru/) · [Последняя версия](https://github.com/t8ls/pcds-enhanced/releases/latest) · [Сообщить о проблеме](https://github.com/t8ls/pcds-enhanced/issues/new)
 
 [English](README.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Polski](README.pl.md) · **Русский** · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
 
 [Windows x64 ZIP](https://github.com/t8ls/pcds-enhanced/releases/latest/download/pcds-enhanced-windows-x64.zip) · [Linux x86_64 ZIP](https://github.com/t8ls/pcds-enhanced/releases/latest/download/pcds-enhanced-linux-x86_64.zip) · [Контрольные суммы](https://github.com/t8ls/pcds-enhanced/releases/latest/download/SHA256SUMS)
 
-**0.9.2.5 Beta 5** · Любой игрок может отозвать дроны на всех планетах через станцию. `!pcds drones` показывает их количество по уровням. Заявки с более высоким приоритетом могут перехватить ещё не назначенные задания. Откройте список телепортов заново, чтобы увидеть новый порядок.
+**0.9.2.6 Beta 6** · Обновлены библиотеки HTTP и TLS. Игровая механика и форматы сохранений не изменились.
+
+Любой игрок может отозвать дроны на всех планетах через станцию. `!pcds drones` показывает их количество по уровням. Заявки с более высоким приоритетом могут перехватить ещё не назначенные задания. Откройте список телепортов заново, чтобы увидеть новый порядок.
 
 [Docker Compose](docs/COMPOSE.md) · Windows Launcher → Настройки сервера → Радиус автокрафта (×) (1–10). По умолчанию 1×. При 2× радиус автокрафтера и инкубатора T2 составляет 40 м, стартовой платформы T2 — 30 м. Круг в игре не меняется.
 
 Создайте общий мир The Planet Crafter на Windows или Linux. Пока сервер работает, друзья могут подключаться через Steam, даже когда вас нет в игре.
 
-**The Planet Crafter 2.210 · Сборка Steam 27444506 · PCDS 0.9.2-beta.5**
+**The Planet Crafter 2.210 · Сборка Steam 27444506 · PCDS 0.9.2-beta.6**
 
 **Magnetaris**
 

@@ -1,20 +1,22 @@
 # The Planet Crafter · 专用服务器 – PCDS Enhanced
 
-[![PCDS Enhanced 0.9.2.5 Beta 5](packaging/windows/launcher-beta5.png)](https://github.com/t8ls/pcds-enhanced/releases/latest)
+[![PCDS Enhanced 0.9.2.6 Beta 6](packaging/windows/launcher-beta6.png)](https://github.com/t8ls/pcds-enhanced/releases/latest)
 
-**[PCDS Enhanced 0.9.2.5 Beta 5](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.2-beta.5)** · [项目网站](https://t8ls.github.io/pcds-enhanced/zh-cn/) · [最新版本](https://github.com/t8ls/pcds-enhanced/releases/latest) · [报告问题](https://github.com/t8ls/pcds-enhanced/issues/new)
+**[PCDS Enhanced 0.9.2.6 Beta 6](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.2-beta.6)** · [项目网站](https://t8ls.github.io/pcds-enhanced/zh-cn/) · [最新版本](https://github.com/t8ls/pcds-enhanced/releases/latest) · [报告问题](https://github.com/t8ls/pcds-enhanced/issues/new)
 
 [English](README.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Polski](README.pl.md) · [Русский](README.ru.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **简体中文** · [繁體中文](README.zh-TW.md)
 
 [Windows x64 ZIP](https://github.com/t8ls/pcds-enhanced/releases/latest/download/pcds-enhanced-windows-x64.zip) · [Linux x86_64 ZIP](https://github.com/t8ls/pcds-enhanced/releases/latest/download/pcds-enhanced-linux-x86_64.zip) · [校验和](https://github.com/t8ls/pcds-enhanced/releases/latest/download/SHA256SUMS)
 
-**0.9.2.5 Beta 5** · 所有玩家都能在无人机站召回所有星球上的无人机。输入 `!pcds drones` 可查看各等级的数量。尚未分配给无人机的任务可转给优先级更高的需求。重新打开传送器列表即可查看新顺序。
+**0.9.2.6 Beta 6** · 更新了 HTTP 和 TLS 库。游戏机制和存档格式保持不变。
+
+所有玩家都能在无人机站召回所有星球上的无人机。输入 `!pcds drones` 可查看各等级的数量。尚未分配给无人机的任务可转给优先级更高的需求。重新打开传送器列表即可查看新顺序。
 
 [Docker Compose](docs/COMPOSE.md) · Windows Launcher → 服务器设置 → 自动制造机范围（倍率） (1–10). 默认为 1 倍。设为 2 倍时，自动制造机和 T2 孵化器的范围为 40 米，T2 发射台为 30 米。游戏中的范围圈大小不变。
 
 在 Windows 或 Linux 上搭建 The Planet Crafter 共享世界。只要服务器保持运行，即使你不在线，好友也能通过 Steam 加入。
 
-**The Planet Crafter 2.210 · Steam 构建号 27444506 · PCDS 0.9.2-beta.5**
+**The Planet Crafter 2.210 · Steam 构建号 27444506 · PCDS 0.9.2-beta.6**
 
 **Magnetaris**
 

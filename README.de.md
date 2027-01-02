@@ -1,14 +1,16 @@
 # The Planet Crafter Dedicated Server für Windows und Linux – PCDS Enhanced
 
-[![PCDS Enhanced 0.9.2.5 Beta 5](packaging/windows/launcher-beta5.png)](https://github.com/t8ls/pcds-enhanced/releases/latest)
+[![PCDS Enhanced 0.9.2.6 Beta 6](packaging/windows/launcher-beta6.png)](https://github.com/t8ls/pcds-enhanced/releases/latest)
 
-**[PCDS Enhanced 0.9.2.5 Beta 5](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.2-beta.5)** · [Projektseite](https://t8ls.github.io/pcds-enhanced/de/) · [Neueste Version](https://github.com/t8ls/pcds-enhanced/releases/latest) · [Problem melden](https://github.com/t8ls/pcds-enhanced/issues/new)
+**[PCDS Enhanced 0.9.2.6 Beta 6](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.2-beta.6)** · [Projektseite](https://t8ls.github.io/pcds-enhanced/de/) · [Neueste Version](https://github.com/t8ls/pcds-enhanced/releases/latest) · [Problem melden](https://github.com/t8ls/pcds-enhanced/issues/new)
 
 [English](README.md) · **Deutsch** · [Français](README.fr.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Polski](README.pl.md) · [Русский](README.ru.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
 
 [Windows x64 ZIP](https://github.com/t8ls/pcds-enhanced/releases/latest/download/pcds-enhanced-windows-x64.zip) · [Linux x86_64 ZIP](https://github.com/t8ls/pcds-enhanced/releases/latest/download/pcds-enhanced-linux-x86_64.zip) · [Testberichte und Fragen](https://github.com/t8ls/pcds-enhanced/issues/9)
 
-**0.9.2.5 Beta 5** · Jeder Spieler kann an der Drohnenstation alle Drohnen auf allen Planeten zurückrufen. `!pcds drones` zeigt die Anzahl je Stufe. Höhere Prioritäten können wartende Aufträge übernehmen. Die neue Teleporterreihenfolge erscheint beim erneuten Öffnen der Liste.
+**0.9.2.6 Beta 6** · Aktualisierte HTTP- und TLS-Bibliotheken. Spielmechanik und Speicherformate bleiben unverändert.
+
+Jeder Spieler kann an der Drohnenstation alle Drohnen auf allen Planeten zurückrufen. `!pcds drones` zeigt die Anzahl je Stufe. Höhere Prioritäten können wartende Aufträge übernehmen. Die neue Teleporterreihenfolge erscheint beim erneuten Öffnen der Liste.
 
 [Docker Compose](docs/COMPOSE.md) · Windows Launcher → Server-Optionen → Auto-Crafter-Reichweite (×) (1–10). 1× ist der Standard. Bei 2× erreichen Auto-Crafter und Inkubator T2 40 m, die Startrampe T2 30 m. Der Kreis im Spiel bleibt gleich.
 

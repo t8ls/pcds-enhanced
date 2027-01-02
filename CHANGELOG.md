@@ -19,6 +19,25 @@ Every release has two parts a reader can rely on:
 
 ## [Unreleased]
 
+## [0.9.2-beta.6] - 2027-01-02
+
+### Breaking changes
+
+No gameplay, save, snapshot or client protocol changes. If you use an HTTP
+proxy, check your NO_PROXY rules. A trailing dot now matches an exact host.
+
+### Changes
+
+- Update ureq from 3.4.2 to 3.6.1 and rustls from 0.23.46 to 0.23.49.
+  HTTPS now uses AWS-LC through rustls. Signed chat webhooks still use ring.
+- Update libc from 0.2.191 to 0.2.192 and refresh THIRD_PARTY_LICENSES.
+
+### Upgrade
+
+Save and stop the server, back up the data folder and extract the matching
+package into a fresh directory. Keep the existing data folder and game files.
+Rebuild Docker installations from the new source.
+
 ## [0.9.2-beta.5] - 2027-01-01
 
 ### Breaking changes

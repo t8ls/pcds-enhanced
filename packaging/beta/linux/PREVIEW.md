@@ -5,7 +5,7 @@ Stop and back up your world before upgrading. Extract fresh format 8 tables. Mis
 This unofficial preview targets Steam App 1284190, game 2.210, Steam Build
 27444506. Use the normal Steam client to join. This preview is intentionally not
 marked stable. See BUILD-INFO.json for the exact source commit and binary SHA-256.
-Run `pcds --version` to check for 0.9.2-beta.5.
+Run `pcds --version` to check for 0.9.2-beta.6.
 
 To change auto-crafter range, stop the server. Find the data folder with
 `bash pcds-setup.sh where`. In its `rules.json`, merge `{"crafting":{"autoCrafterRange":2}}`
@@ -43,7 +43,7 @@ join code or private save. Native Windows has a separate download in Releases.
 From the exact clean source checkout used to build the tested Linux binary:
 
 ```sh
-python3 packaging/beta/linux/package-preview.py /path/to/pcds BINARY_SHA256 v0.9.2-beta.5 /path/to/new-stage
+python3 packaging/beta/linux/package-preview.py /path/to/pcds BINARY_SHA256 v0.9.2-beta.6 /path/to/new-stage
 ```
 
 This stages an executable ZIP, a separate matching source archive and

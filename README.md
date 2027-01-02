@@ -1,14 +1,16 @@
 # The Planet Crafter Dedicated Server – PCDS Enhanced
 
-[![PCDS Enhanced 0.9.2.5 Beta 5](packaging/windows/launcher-beta5.png)](https://github.com/t8ls/pcds-enhanced/releases/latest)
+[![PCDS Enhanced 0.9.2.6 Beta 6](packaging/windows/launcher-beta6.png)](https://github.com/t8ls/pcds-enhanced/releases/latest)
 
-**[PCDS Enhanced 0.9.2.5 Beta 5](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.2-beta.5)** · [Project site](https://t8ls.github.io/pcds-enhanced/) · [Latest release](https://github.com/t8ls/pcds-enhanced/releases/latest) · [Report an issue](https://github.com/t8ls/pcds-enhanced/issues/new)
+**[PCDS Enhanced 0.9.2.6 Beta 6](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.2-beta.6)** · [Project site](https://t8ls.github.io/pcds-enhanced/) · [Latest release](https://github.com/t8ls/pcds-enhanced/releases/latest) · [Report an issue](https://github.com/t8ls/pcds-enhanced/issues/new)
 
 **English** · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Polski](README.pl.md) · [Русский](README.ru.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
 
 [Windows x64 ZIP](https://github.com/t8ls/pcds-enhanced/releases/latest/download/pcds-enhanced-windows-x64.zip) · [Linux x86_64 ZIP](https://github.com/t8ls/pcds-enhanced/releases/latest/download/pcds-enhanced-linux-x86_64.zip) · [Test reports and questions](https://github.com/t8ls/pcds-enhanced/issues/9)
 
-**0.9.2.5 Beta 5** · Any player can recall drones across all planets at a drone station. Use `!pcds drones` for T1–T3 counts. Higher priorities can take over unassigned jobs. Reopen the teleporter list to see the new order.
+**0.9.2.6 Beta 6** · Updated HTTP and TLS libraries. Gameplay and save formats are unchanged.
+
+Any player can recall drones across all planets at a drone station. Use `!pcds drones` for T1–T3 counts. Higher priorities can take over unassigned jobs. Reopen the teleporter list to see the new order.
 
 [Docker Compose](docs/COMPOSE.md) · Windows Launcher → Server settings → Auto-crafter range (×) (1–10). Default 1×. At 2×, auto-crafters and Incubator T2 reach 40 m and launch platform T2 reaches 30 m. The in-game circle stays the same.
 

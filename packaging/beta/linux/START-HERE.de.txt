@@ -1,6 +1,6 @@
 PCDS Enhanced · Linux-Preview für The Planet Crafter 2.210
 
-0.9.2.5 Beta 5 · Vor dem Wechsel den Server stoppen und die Welt sichern.
+0.9.2.6 Beta 6 · Vor dem Wechsel den Server stoppen und die Welt sichern.
 Alle Spieler können mit dem Häkchen an der Drohnenstation die Logistik auf
 allen Planeten anhalten und fortsetzen. Leere Drohnen kehren sofort um,
 beladene liefern zuerst aus. Stationsschilder bleiben beim Fortsetzen aktiv.

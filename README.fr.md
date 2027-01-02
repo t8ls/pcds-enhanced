@@ -1,14 +1,16 @@
 # Serveur dédié The Planet Crafter pour Windows et Linux – PCDS Enhanced
 
-[![PCDS Enhanced 0.9.2.5 Beta 5](packaging/windows/launcher-beta5.png)](https://github.com/t8ls/pcds-enhanced/releases/latest)
+[![PCDS Enhanced 0.9.2.6 Beta 6](packaging/windows/launcher-beta6.png)](https://github.com/t8ls/pcds-enhanced/releases/latest)
 
-**[PCDS Enhanced 0.9.2.5 Beta 5](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.2-beta.5)** · [Site du projet](https://t8ls.github.io/pcds-enhanced/fr/) · [Dernière version](https://github.com/t8ls/pcds-enhanced/releases/latest) · [Signaler un problème](https://github.com/t8ls/pcds-enhanced/issues/new)
+**[PCDS Enhanced 0.9.2.6 Beta 6](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.2-beta.6)** · [Site du projet](https://t8ls.github.io/pcds-enhanced/fr/) · [Dernière version](https://github.com/t8ls/pcds-enhanced/releases/latest) · [Signaler un problème](https://github.com/t8ls/pcds-enhanced/issues/new)
 
 [English](README.md) · [Deutsch](README.de.md) · **Français** · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Polski](README.pl.md) · [Русский](README.ru.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
 
 [Windows x64 ZIP](https://github.com/t8ls/pcds-enhanced/releases/latest/download/pcds-enhanced-windows-x64.zip) · [Linux x86_64 ZIP](https://github.com/t8ls/pcds-enhanced/releases/latest/download/pcds-enhanced-linux-x86_64.zip) · [Retours de test et questions](https://github.com/t8ls/pcds-enhanced/issues/9)
 
-**0.9.2.5 Beta 5** · Chaque joueur peut rappeler les drones de toutes les planètes depuis une station. `!pcds drones` affiche les effectifs par niveau. Les demandes prioritaires peuvent récupérer les tâches non attribuées. Rouvrez la liste des téléporteurs pour voir le nouvel ordre.
+**0.9.2.6 Beta 6** · Mise à jour des bibliothèques HTTP et TLS. Le gameplay et les formats de sauvegarde restent inchangés.
+
+Chaque joueur peut rappeler les drones de toutes les planètes depuis une station. `!pcds drones` affiche les effectifs par niveau. Les demandes prioritaires peuvent récupérer les tâches non attribuées. Rouvrez la liste des téléporteurs pour voir le nouvel ordre.
 
 [Docker Compose](docs/COMPOSE.md) · Windows Launcher → Options du serveur → Portée de fabrication auto (×) (1–10). Par défaut 1×. À 2×, les fabricants automatiques et l’incubateur T2 atteignent 40 m, la plateforme de lancement T2 atteint 30 m. Le cercle en jeu reste inchangé.
 

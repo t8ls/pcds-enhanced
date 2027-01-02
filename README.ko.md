@@ -1,20 +1,22 @@
 # The Planet Crafter · 전용 서버 – PCDS Enhanced
 
-[![PCDS Enhanced 0.9.2.5 Beta 5](packaging/windows/launcher-beta5.png)](https://github.com/t8ls/pcds-enhanced/releases/latest)
+[![PCDS Enhanced 0.9.2.6 Beta 6](packaging/windows/launcher-beta6.png)](https://github.com/t8ls/pcds-enhanced/releases/latest)
 
-**[PCDS Enhanced 0.9.2.5 Beta 5](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.2-beta.5)** · [프로젝트 사이트](https://t8ls.github.io/pcds-enhanced/ko/) · [최신 버전](https://github.com/t8ls/pcds-enhanced/releases/latest) · [문제 신고](https://github.com/t8ls/pcds-enhanced/issues/new)
+**[PCDS Enhanced 0.9.2.6 Beta 6](https://github.com/t8ls/pcds-enhanced/releases/tag/v0.9.2-beta.6)** · [프로젝트 사이트](https://t8ls.github.io/pcds-enhanced/ko/) · [최신 버전](https://github.com/t8ls/pcds-enhanced/releases/latest) · [문제 신고](https://github.com/t8ls/pcds-enhanced/issues/new)
 
 [English](README.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Polski](README.pl.md) · [Русский](README.ru.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [日本語](README.ja.md) · **한국어** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
 
 [Windows x64 ZIP](https://github.com/t8ls/pcds-enhanced/releases/latest/download/pcds-enhanced-windows-x64.zip) · [Linux x86_64 ZIP](https://github.com/t8ls/pcds-enhanced/releases/latest/download/pcds-enhanced-linux-x86_64.zip) · [체크섬](https://github.com/t8ls/pcds-enhanced/releases/latest/download/SHA256SUMS)
 
-**0.9.2.5 Beta 5** · 모든 플레이어가 드론 기지에서 모든 행성의 드론을 귀환시킬 수 있습니다. `!pcds drones` 명령으로 등급별 대수를 확인하세요. 아직 배정되지 않은 작업은 우선순위가 높은 요청으로 재배정됩니다. 순간이동기 목록을 다시 열면 새 순서가 표시됩니다.
+**0.9.2.6 Beta 6** · HTTP 및 TLS 라이브러리를 업데이트했습니다. 게임 방식과 저장 형식은 그대로입니다.
+
+모든 플레이어가 드론 기지에서 모든 행성의 드론을 귀환시킬 수 있습니다. `!pcds drones` 명령으로 등급별 대수를 확인하세요. 아직 배정되지 않은 작업은 우선순위가 높은 요청으로 재배정됩니다. 순간이동기 목록을 다시 열면 새 순서가 표시됩니다.
 
 [Docker Compose](docs/COMPOSE.md) · Windows Launcher → 서버 설정 → 자동 제작기 범위 (배율) (1–10). 기본값은 1배입니다. 2배로 설정하면 자동 제작기와 T2 부화기는 40 m, T2 발사대는 30 m까지 도달합니다. 게임에 표시되는 원의 크기는 그대로입니다.
 
 Windows 또는 Linux에서 The Planet Crafter 월드를 공유하세요. 서버가 실행 중이면 내가 오프라인일 때도 친구들이 Steam을 통해 참여할 수 있습니다.
 
-**The Planet Crafter 2.210 · Steam 빌드 27444506 · PCDS 0.9.2-beta.5**
+**The Planet Crafter 2.210 · Steam 빌드 27444506 · PCDS 0.9.2-beta.6**
 
 **Magnetaris**
 
